@@ -1,0 +1,7 @@
+/dashboard
+/data/
+settings.json
+settings.json.tmp
+metrics.db
+metrics.db-*
+*.log

@@ -1,0 +1,288 @@
+// Core: widget-type registry, polling scheduler, dashboard layout
+// persistence, and small utilities every widget file relies on via
+// window.DashboardCore.
+//
+// A widget *type* (registered by registerWidgetType) is a template/render
+// recipe — "cpu", "traefik", "weather", etc. A user's dashboard is a list
+// of *instances* of those types: exactly one for each built-in (id equals
+// its type), and zero or more per-user plugin instances they've created
+// (each with its own generated id). The same "traefik" type can be
+// rendered twice on one dashboard if a user adds two Traefik instances —
+// DOM ids are scoped by instance id, never by type, to keep that safe.
+(function () {
+  'use strict';
+
+  const TYPES = {};
+
+  function registerWidgetType(def) {
+    if (!def || !def.type) throw new Error('registerWidgetType: missing type');
+    TYPES[def.type] = def;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  const DASH_TOKEN = document.querySelector('meta[name="dashboard-token"]')?.content || '';
+
+  async function apiPost(path, body, method) {
+    const res = await fetch(path, {
+      method: method || 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'MyDashboard',
+        ...(DASH_TOKEN ? { 'X-Dashboard-Token': DASH_TOKEN } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json().catch(() => ({}));
+  }
+
+  async function fetchJSON(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
+    return res.json();
+  }
+
+  function every(fn, ms) {
+    let running = false;
+    setInterval(async () => {
+      if (running || document.hidden) return;
+      running = true;
+      try { await fn(); } catch (e) { console.error(e); } finally { running = false; }
+    }, ms);
+  }
+
+  function setOnline(online) {
+    const banner = document.getElementById('conn-banner');
+    if (!banner) return;
+    banner.classList.toggle('show', !online);
+  }
+
+  function fmtBytes(n) {
+    if (n == null || Number.isNaN(n)) return '—';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return `${n.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+  function fmtSpeed(bps) { return bps == null || Number.isNaN(bps) ? '—' : `${fmtBytes(bps)}/s`; }
+  function fmtPct(p) { return p == null || Number.isNaN(p) ? '—' : `${p.toFixed(1)}%`; }
+
+  // sparklineSVG renders a tiny inline mini-graph from a flat array of
+  // numbers — no Chart.js/canvas needed for a glance-sized trend line.
+  function sparklineSVG(points, opts) {
+    opts = opts || {};
+    const w = opts.width || 120, h = opts.height || 32;
+    if (!points || points.length < 2) {
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"></svg>`;
+    }
+    const min = Math.min(...points), max = Math.max(...points);
+    const range = max - min || 1;
+    const stepX = w / (points.length - 1);
+    const coords = points.map((p, i) => {
+      const x = i * stepX;
+      const y = h - ((p - min) / range) * h;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const up = points[points.length - 1] >= points[0];
+    const color = opts.color || (up ? 'var(--green)' : 'var(--red)');
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <polyline points="${coords.join(' ')}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    </svg>`;
+  }
+
+  window.DashboardCore = { registerWidgetType, esc, apiPost, fetchJSON, every, fmtBytes, fmtSpeed, fmtPct, sparklineSVG };
+
+  // ---- bootstrap -----------------------------------------------------
+
+  let grid;
+  let plugins = [];   // GET /api/plugins entries: {id, type, name, category, kind, active, reason}
+  let layout = [];    // GET /api/dashboard entries: {ref, x, y, w, h}
+  const readOnly = document.body.dataset.readonly === 'true';
+  const shareToken = readOnly ? location.pathname.split('/').filter(Boolean).pop() : null;
+  const publicPluginsURL = shareToken ? `/api/public/${shareToken}/plugins` : null;
+  const publicMetricsURL = shareToken ? `/api/public/${shareToken}/metrics` : null;
+
+  function pluginById(id) {
+    return plugins.find((p) => p.id === id);
+  }
+
+  function refToPlugin(ref) {
+    if (ref.startsWith('builtin:')) return pluginById(ref.slice('builtin:'.length));
+    if (ref.startsWith('instance:')) return pluginById(ref.slice('instance:'.length));
+    return null;
+  }
+
+  function saveLayoutDebounced() {
+    clearTimeout(saveLayoutDebounced._t);
+    saveLayoutDebounced._t = setTimeout(async () => {
+      try {
+        await apiPost('/api/dashboard', { layout: layoutFromGrid() });
+      } catch (e) { console.error('failed to save layout', e); }
+    }, 500);
+  }
+
+  function layoutFromGrid() {
+    if (!grid) return layout;
+    return grid.save(false).map((node) => ({
+      ref: node.id, x: node.x, y: node.y, w: node.w, h: node.h,
+    }));
+  }
+
+  function buildGrid() {
+    const container = document.getElementById('grid');
+    container.innerHTML = '';
+
+    const items = layout.filter((l) => {
+      const p = refToPlugin(l.ref);
+      return p && p.active && TYPES[p.type];
+    });
+
+    if (items.length === 0) {
+      container.innerHTML = '<div class="empty-state">No widgets on this dashboard yet.'
+        + (readOnly ? '' : ' Use “Add widget” to get started.') + '</div>';
+      return;
+    }
+
+    for (const item of items) {
+      const p = refToPlugin(item.ref);
+      const def = TYPES[p.type];
+      const el = document.createElement('div');
+      el.className = 'grid-stack-item';
+      el.setAttribute('gs-id', item.ref);
+      el.setAttribute('gs-x', item.x);
+      el.setAttribute('gs-y', item.y);
+      el.setAttribute('gs-w', item.w);
+      el.setAttribute('gs-h', item.h);
+
+      const content = document.createElement('div');
+      content.className = 'grid-stack-item-content';
+      content.innerHTML = def.template(p.id, p);
+      const removeBtn = content.querySelector('.card-remove');
+      if (removeBtn) {
+        if (readOnly) removeBtn.remove();
+        else removeBtn.dataset.ref = item.ref;
+      }
+      el.appendChild(content);
+      container.appendChild(el);
+    }
+
+    grid = GridStack.init({
+      column: 12,
+      cellHeight: 60,
+      margin: 8,
+      handle: '.card-header',
+      float: true,
+      oneColumnSize: 700,
+      disableDrag: readOnly,
+      disableResize: readOnly,
+    }, container);
+
+    if (!readOnly) grid.on('change', saveLayoutDebounced);
+
+    for (const item of items) {
+      const p = refToPlugin(item.ref);
+      const def = TYPES[p.type];
+      const root = document.querySelector(`[gs-id="${cssEscape(item.ref)}"]`);
+      if (def.init) def.init(p.id, root);
+    }
+  }
+
+  function cssEscape(s) { return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.card-remove');
+    if (!btn) return;
+    const ref = btn.dataset.ref;
+    if (!ref) return;
+    layout = layout.filter((l) => l.ref !== ref);
+    buildGrid();
+    saveLayoutDebounced();
+  });
+
+  async function pollMetricsOnce() {
+    let data;
+    try {
+      data = await fetchJSON(readOnly ? publicMetricsURL : '/api/metrics');
+      setOnline(true);
+    } catch (e) {
+      setOnline(false);
+      return;
+    }
+    for (const item of layout) {
+      const p = refToPlugin(item.ref);
+      if (!p || !p.active) continue;
+      const def = TYPES[p.type];
+      if (def && def.onMetrics) def.onMetrics(p.id, data[p.id]);
+    }
+  }
+
+  function startPolling() {
+    every(pollMetricsOnce, 2000);
+    pollMetricsOnce();
+  }
+
+  async function boot() {
+    // Pages that only need window.DashboardCore's utilities (e.g. the
+    // Settings page, via credentials-ui.js) include this file without a
+    // #grid container — nothing to bootstrap there.
+    if (!document.getElementById('grid')) return;
+    try {
+      if (readOnly) {
+        const data = await fetchJSON(publicPluginsURL);
+        // Public visibility carries no saved position (it's independent of
+        // the owner's private layout) — auto-arrange in a simple 3-column
+        // flow, same fallback used for a brand-new private dashboard.
+        layout = data.items.map((it, i) => ({
+          ref: it.ref, x: (i % 3) * 4, y: Math.floor(i / 3) * 4, w: 4, h: 4,
+        }));
+        plugins = data.items.map((it) => ({ ...it.info, active: true, kind: it.ref.startsWith('builtin:') ? 'builtin' : 'instance' }));
+      } else {
+        const [pluginsRes, layoutRes] = await Promise.all([
+          fetchJSON('/api/plugins'),
+          fetchJSON('/api/dashboard'),
+        ]);
+        plugins = pluginsRes.plugins || [];
+        layout = layoutRes.layout || [];
+        if (layout.length === 0) {
+          // First run: default to showing every currently active widget.
+          layout = plugins.filter((p) => p.active).map((p, i) => ({
+            ref: `${p.kind}:${p.id}`, x: (i % 3) * 4, y: Math.floor(i / 3) * 4, w: 4, h: 4,
+          }));
+        }
+      }
+      setOnline(true);
+    } catch (e) {
+      console.error('failed to load dashboard', e);
+      setOnline(false);
+      return;
+    }
+    buildGrid();
+    startPolling();
+  }
+
+  async function refreshPlugins() {
+    if (readOnly) return;
+    const res = await fetchJSON('/api/plugins');
+    plugins = res.plugins || [];
+  }
+
+  window.DashboardApp = {
+    reload: boot, getPlugins: () => plugins, getLayout: () => layout,
+    addToLayout, refreshPlugins, buildGrid, saveLayoutDebounced,
+  };
+
+  function addToLayout(ref) {
+    if (layout.some((l) => l.ref === ref)) return;
+    const maxY = layout.reduce((m, l) => Math.max(m, l.y + l.h), 0);
+    layout.push({ ref, x: 0, y: maxY, w: 4, h: 4 });
+    buildGrid();
+    saveLayoutDebounced();
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

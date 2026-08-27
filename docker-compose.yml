@@ -1,0 +1,20 @@
+services:
+  saarthi:
+    image: ghcr.io/rangodj/saarthi:latest
+    ports:
+      - "8080:8080"
+    environment:
+      DASHBOARD_PORT: "8080"
+      # Required once you're not on localhost-only access: a shared secret
+      # for mutating requests, and/or a Host-header allowlist. Without
+      # either, the app deliberately disables all mutating routes rather
+      # than risk exposing them (see DANGEROUS_EXPOSURE in the README).
+      DASHBOARD_TOKEN: "changeme"
+      DASHBOARD_ALLOWED_HOSTS: "dashboard.example.com"
+      # Identity header injected by your auth proxy (Authentik forward-auth,
+      # Traefik, etc.) — this app trusts it as-is and has no login of its own.
+      DASHBOARD_AUTH_HEADER: "X-Authentik-Username"
+      DASHBOARD_SETTINGS_DIR: "/app/data"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

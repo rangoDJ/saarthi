@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared Dashboard</title>
+  <link rel="stylesheet" href="/static/vendor/gridstack/gridstack.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-readonly="true">
+  <header>
+    <h1>Homelab Dashboard <span>read-only</span></h1>
+    <a class="pill" href="/">&#128100; Log in for full dashboard</a>
+  </header>
+
+  <div id="conn-banner">Connection lost — retrying…</div>
+
+  <div class="grid-stack" id="grid"></div>
+
+  <script src="/static/vendor/gridstack/gridstack-all.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/widgets/cpu.js"></script>
+  <script src="/static/widgets/mem.js"></script>
+  <script src="/static/widgets/net.js"></script>
+  <script src="/static/widgets/traefik.js"></script>
+  <script src="/static/widgets/worldclock.js"></script>
+  <script src="/static/widgets/weather.js"></script>
+  <script src="/static/widgets/immich.js"></script>
+  <script src="/static/widgets/nextcloud.js"></script>
+  <script src="/static/widgets/crypto.js"></script>
+  <script src="/static/widgets/stocks.js"></script>
+</body>
+</html>

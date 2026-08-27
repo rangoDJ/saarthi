@@ -1,0 +1,4 @@
+legacy-python/
+data/
+*.log
+.git/

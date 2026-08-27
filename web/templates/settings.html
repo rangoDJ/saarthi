@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard Settings</title>
+  <meta name="dashboard-token" content="{{.Token}}">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/settings.css">
+</head>
+<body>
+  <header>
+    <h1>Settings <span>saarthi</span></h1>
+    <a class="pill" href="/">&larr; Back to dashboard</a>
+  </header>
+
+  <div class="settings-section">
+    <h2>Backup &amp; restore</h2>
+    <p class="section-hint">Exports/restores only your own dashboard — plugin instances, API keys, layout, and share settings.</p>
+    <div class="plugin-row">
+      <a class="save-btn" id="backup-download" href="/api/backup" download>Download backup</a>
+      <input type="file" id="restore-file" accept="application/json" style="display:none">
+      <button class="save-btn" id="restore-btn" style="margin-left:8px">Restore from file&hellip;</button>
+      <span class="save-status" id="backup-status"></span>
+    </div>
+  </div>
+
+  <div class="settings-section">
+    <h2>Public share link</h2>
+    <div id="share-section">Loading…</div>
+  </div>
+
+  <div class="settings-section">
+    <h2>API keys</h2>
+    <p class="section-hint">Enter each service's key once here, then select it from any plugin instance that needs it — no re-typing the same key per instance.</p>
+    <div id="apikeys-list">Loading…</div>
+    <div id="apikeys-add-form" class="plugin-row" style="margin-top:14px"></div>
+  </div>
+
+  <div class="settings-section">
+    <h2>My plugins</h2>
+    <p class="section-hint">Your own configured instances (Traefik, weather location, world clock, ...). Add new ones from the dashboard's "Add widget" button.</p>
+    <div id="instances-list">Loading…</div>
+  </div>
+
+  <div class="settings-section">
+    <h2>System</h2>
+    <p class="section-hint">Host-wide stats, shared by every user of this dashboard.</p>
+    <div id="settings-list">Loading…</div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script src="/static/credentials-ui.js"></script>
+  <script src="/static/settings.js"></script>
+</body>
+</html>

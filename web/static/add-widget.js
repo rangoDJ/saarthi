@@ -1,0 +1,102 @@
+(function () {
+  const { fetchJSON, apiPost, esc } = window.DashboardCore;
+
+  const modal = document.getElementById('add-widget-modal');
+  const body = document.getElementById('add-widget-body');
+  const openBtn = document.getElementById('add-widget-btn');
+  const closeBtn = document.getElementById('add-widget-close');
+
+  function open() { modal.classList.remove('hidden'); render(); }
+  function close() { modal.classList.add('hidden'); }
+
+  openBtn?.addEventListener('click', open);
+  closeBtn?.addEventListener('click', close);
+  modal?.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+  function fieldInput(pluginType, field, credentials) {
+    if (field.type === 'secret') {
+      return CredentialsUI.pickerHTML(pluginType, field, null, credentials);
+    }
+    return `
+      <div class="settings-field">
+        <label>${esc(field.label)}${field.required ? ' *' : ''}</label>
+        <input type="text" placeholder="${esc(field.placeholder || '')}" data-key="${esc(field.key)}">
+      </div>`;
+  }
+
+  async function render() {
+    body.innerHTML = '<div class="empty-state">Loading…</div>';
+    const [plugins, types] = await Promise.all([
+      fetchJSON('/api/plugins'),
+      fetchJSON('/api/instance-types'),
+    ]);
+
+    const layout = window.DashboardApp.getLayout();
+    const onLayout = new Set(layout.map((l) => l.ref));
+
+    const notOnDashboard = plugins.plugins.filter((p) => p.active && !onLayout.has(`${p.kind}:${p.id}`));
+
+    const existingHTML = notOnDashboard.length
+      ? `<div class="section-label">Active widgets not on your dashboard</div>
+         <div class="add-widget-list">${notOnDashboard.map((p) => `
+           <button class="add-widget-item" data-ref="${p.kind}:${esc(p.id)}">
+             <span>${esc(p.name)}</span><span class="pill">+ Add</span>
+           </button>`).join('')}</div>`
+      : '';
+
+    const typesHTML = `
+      <div class="section-label">Create a new plugin instance</div>
+      <div class="add-widget-list">${types.types.map((t) => `
+        <button class="add-widget-item" data-newtype="${esc(t.type_id)}">
+          <span>${esc(t.name)}</span><span class="pill">+ New</span>
+        </button>`).join('')}</div>
+      <div id="new-instance-form"></div>`;
+
+    body.innerHTML = existingHTML + typesHTML;
+
+    body.querySelectorAll('[data-ref]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.DashboardApp.addToLayout(btn.dataset.ref);
+        close();
+      });
+    });
+
+    body.querySelectorAll('[data-newtype]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = types.types.find((t) => t.type_id === btn.dataset.newtype);
+        renderNewInstanceForm(type);
+      });
+    });
+  }
+
+  async function renderNewInstanceForm(type) {
+    const form = document.getElementById('new-instance-form');
+    const credentials = await CredentialsUI.loadCredentials();
+    form.innerHTML = `
+      <div class="settings-field">
+        <label>Name</label>
+        <input type="text" id="new-instance-name" placeholder="${esc(type.name)}">
+      </div>
+      ${(type.fields || []).map((f) => fieldInput(type.type_id, f, credentials)).join('')}
+      <button class="save-btn" id="new-instance-save">Create</button>
+      <span class="save-status" id="new-instance-status"></span>`;
+    CredentialsUI.bindPickers(form);
+
+    document.getElementById('new-instance-save').addEventListener('click', async () => {
+      const values = {};
+      form.querySelectorAll('.settings-field input[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
+      const credential_refs = CredentialsUI.collectCredentialRefs(form);
+      const name = document.getElementById('new-instance-name').value;
+      const status = document.getElementById('new-instance-status');
+      status.textContent = 'Creating…';
+      try {
+        const res = await apiPost('/api/instances', { plugin: type.type_id, name, enabled: true, values, credential_refs });
+        await window.DashboardApp.refreshPlugins();
+        window.DashboardApp.addToLayout(`instance:${res.id}`);
+        close();
+      } catch (e) {
+        status.textContent = `Error: ${e.message}`;
+      }
+    });
+  }
+})();

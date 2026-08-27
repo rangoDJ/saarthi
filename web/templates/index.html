@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab Dashboard</title>
+  <meta name="dashboard-token" content="{{.Token}}">
+  <link rel="stylesheet" href="/static/vendor/gridstack/gridstack.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/settings.css">
+</head>
+<body>
+  <header>
+    <h1>Homelab Dashboard <span>saarthi</span></h1>
+    <div class="header-actions">
+      <span class="pill" id="whoami">&#128100; &mdash;</span>
+      <button class="pill" id="add-widget-btn">&#43; Add widget</button>
+      <a class="pill" href="/settings">&#9881; Settings</a>
+    </div>
+  </header>
+
+  <div id="conn-banner">Connection lost — retrying…</div>
+
+  <div class="grid-stack" id="grid"></div>
+
+  <div id="add-widget-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Add a widget</span>
+        <button class="card-remove" id="add-widget-close">&times;</button>
+      </div>
+      <div id="add-widget-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/vendor/gridstack/gridstack-all.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/widgets/cpu.js"></script>
+  <script src="/static/widgets/mem.js"></script>
+  <script src="/static/widgets/net.js"></script>
+  <script src="/static/widgets/traefik.js"></script>
+  <script src="/static/widgets/worldclock.js"></script>
+  <script src="/static/widgets/weather.js"></script>
+  <script src="/static/widgets/immich.js"></script>
+  <script src="/static/widgets/nextcloud.js"></script>
+  <script src="/static/widgets/crypto.js"></script>
+  <script src="/static/widgets/stocks.js"></script>
+  <script src="/static/credentials-ui.js"></script>
+  <script src="/static/add-widget.js"></script>
+  <script src="/static/whoami.js"></script>
+</body>
+</html>
