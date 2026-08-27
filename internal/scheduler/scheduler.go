@@ -9,6 +9,7 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -125,7 +126,7 @@ func (s *Scheduler) run(ctx context.Context, c plugin.Collector) {
 	id := c.ID()
 	tick := func() {
 		start := time.Now()
-		v, err := c.Collect(ctx)
+		v, err := s.collectSafely(ctx, c)
 		if err != nil {
 			s.log.Warn("collector tick failed", "widget", id, "error", err, "duration", time.Since(start))
 			s.Snapshot.setErr(id, err)
@@ -146,4 +147,20 @@ func (s *Scheduler) run(ctx context.Context, c plugin.Collector) {
 			tick()
 		}
 	}
+}
+
+// collectSafely calls a plugin's Collect and converts a panic into an
+// error instead of letting it propagate. A panic in any goroutine crashes
+// the entire Go process — with third-party-writable plugin code and
+// unpredictable external services, one plugin's bug (or a nil pointer from
+// a widget that failed part of its own validation, as bcrypt/http-client
+// setup bugs have shown is easy to introduce) must never be able to take
+// down every other user's dashboard along with it.
+func (s *Scheduler) collectSafely(ctx context.Context, c plugin.Collector) (v json.RawMessage, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic in Collect: %v", r)
+		}
+	}()
+	return c.Collect(ctx)
 }

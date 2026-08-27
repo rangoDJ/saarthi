@@ -264,9 +264,35 @@
     }
   }
 
+  // Plugin instance detection (Detect()) runs in a background goroutine on
+  // the server — creating an instance returns immediately, before it's
+  // necessarily known to be active. refreshPlugins() (called right after
+  // creation) can therefore still report it inactive, so buildGrid()'s
+  // active-only filter would silently drop it from the grid with no further
+  // update, since /api/plugins was otherwise only ever fetched once at
+  // boot. Repolling it and rebuilding when the active set actually changes
+  // both fixes that race and keeps the dashboard honest if a widget's
+  // reachability changes later (e.g. Traefik goes down, or comes back up).
+  function activeSetKey() {
+    return plugins.filter((p) => p.active).map((p) => `${p.kind}:${p.id}`).sort().join(',');
+  }
+
+  async function pollPluginsOnce() {
+    if (readOnly) return;
+    let before;
+    try {
+      before = activeSetKey();
+      await refreshPlugins();
+    } catch (e) {
+      return;
+    }
+    if (activeSetKey() !== before) buildGrid();
+  }
+
   function startPolling() {
     every(pollMetricsOnce, 2000);
     pollMetricsOnce();
+    every(pollPluginsOnce, 5000);
   }
 
   async function boot() {

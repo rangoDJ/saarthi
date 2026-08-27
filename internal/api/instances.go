@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/rangoDJ/saarthi/internal/auth"
 	"github.com/rangoDJ/saarthi/internal/manager"
@@ -140,6 +142,33 @@ func (s *Server) handleInstanceUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type testInstanceRequest struct {
+	Plugin         string            `json:"plugin"`
+	Values         map[string]string `json:"values"`
+	CredentialRefs map[string]string `json:"credential_refs"`
+}
+
+// handleInstanceTest runs a plugin's Detect() once against the given
+// settings without saving anything, for the "Test connection" button —
+// bounded to a fixed timeout so a hanging/unreachable service can't hold
+// the request open indefinitely.
+func (s *Server) handleInstanceTest(w http.ResponseWriter, r *http.Request) {
+	user, _ := auth.UserFromContext(r.Context())
+	var req testInstanceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	active, reason, err := s.mgr.TestInstance(ctx, user, req.Plugin, req.Values, req.CredentialRefs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"active": active, "reason": reason})
 }
 
 func (s *Server) handleInstanceDelete(w http.ResponseWriter, r *http.Request) {

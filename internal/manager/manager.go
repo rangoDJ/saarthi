@@ -106,6 +106,22 @@ func (m *Manager) findGlobal(id string) plugin.Widget {
 	return nil
 }
 
+// safeDetect calls a widget's Detect and converts a panic into a
+// not-active/reason result instead of letting it propagate. A panic in any
+// goroutine crashes the whole Go process, and Detect is exactly the kind of
+// method — third-party-writable, making live network calls to unpredictable
+// external services — where a bug (nil pointer, out-of-range slice access,
+// ...) is easy to introduce and must never be able to take down every other
+// user's dashboard along with it.
+func safeDetect(w plugin.Widget, ctx context.Context, cfg plugin.Config) (active bool, reason string) {
+	defer func() {
+		if r := recover(); r != nil {
+			active, reason = false, fmt.Sprintf("panic in Detect: %v", r)
+		}
+	}()
+	return w.Detect(ctx, cfg)
+}
+
 // --- global (host-wide singleton) widgets ---
 
 func (m *Manager) resolveGlobal(w plugin.Widget) {
@@ -121,7 +137,7 @@ func (m *Manager) resolveGlobal(w plugin.Widget) {
 	if !enabled {
 		reason = "disabled"
 	} else {
-		active, reason = w.Detect(m.ctx, m.cfg)
+		active, reason = safeDetect(w, m.ctx, m.cfg)
 	}
 
 	m.mu.Lock()
@@ -197,12 +213,20 @@ func (m *Manager) loadUserInstances(user string) {
 // simply resolves to "", which surfaces as "not configured" rather than a
 // crash — the fix is just re-selecting a credential in the UI.
 func (m *Manager) resolvedValues(user string, inst settings.Instance) map[string]string {
+	return m.resolveValuesFor(user, inst.Values, inst.CredentialRefs)
+}
+
+// resolveValuesFor does the same merge as resolvedValues but for a raw
+// values/credentialRefs pair not yet (or never) saved as a settings.Instance
+// — used by TestInstance to validate/probe a connection before the user
+// has actually clicked Save.
+func (m *Manager) resolveValuesFor(user string, values, credentialRefs map[string]string) map[string]string {
 	data := m.store.User(user)
-	out := make(map[string]string, len(inst.Values)+len(inst.CredentialRefs))
-	for k, v := range inst.Values {
+	out := make(map[string]string, len(values)+len(credentialRefs))
+	for k, v := range values {
 		out[k] = v
 	}
-	for field, credID := range inst.CredentialRefs {
+	for field, credID := range credentialRefs {
 		out[field] = data.Credentials[credID].Value
 	}
 	return out
@@ -262,7 +286,7 @@ func (m *Manager) resolveInstanceNow(user, id string) {
 	case plugin.RequiresConfiguration(entry.widget, resolved):
 		reason = "not configured"
 	default:
-		active, reason = entry.widget.Detect(m.ctx, m.cfg)
+		active, reason = safeDetect(entry.widget, m.ctx, m.cfg)
 	}
 
 	m.mu.Lock()
@@ -314,6 +338,33 @@ func genInstanceID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// TestInstance validates the given settings for a plugin type and runs its
+// Detect() once, synchronously, without saving anything — lets the "Add
+// widget" / instance-edit UI give immediate feedback ("reachable" /
+// "unauthorized" / ...) instead of the user having to save blind and wait
+// for the next background detection cycle. ctx bounds the whole check at
+// the HTTP layer (see api.handleInstanceTest) so a slow/hanging service
+// can't hold the request open indefinitely.
+func (m *Manager) TestInstance(ctx context.Context, user, pluginType string, values, credentialRefs map[string]string) (bool, string, error) {
+	w, ok := plugin.NewInstance(pluginType, "test")
+	if !ok {
+		return false, "", fmt.Errorf("unknown plugin type %q", pluginType)
+	}
+	c, configurable := w.(plugin.Configurable)
+	if !configurable {
+		return false, "", fmt.Errorf("plugin type %q does not support user instances", pluginType)
+	}
+	resolved := m.resolveValuesFor(user, values, credentialRefs)
+	if err := c.ApplySettings(resolved); err != nil {
+		return false, "", err
+	}
+	if plugin.RequiresConfiguration(w, resolved) {
+		return false, "not configured", nil
+	}
+	active, reason := safeDetect(w, ctx, m.cfg)
+	return active, reason, nil
 }
 
 // CreateInstance validates and saves a new plugin instance for a user, and

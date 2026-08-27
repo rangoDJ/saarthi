@@ -107,6 +107,7 @@ func (s *Server) routes(staticDir string) {
 	s.mux.Handle("GET /api/instances", s.apiGet(s.handleInstancesList))
 	s.mux.Handle("POST /api/instances", s.apiMutate(s.handleInstanceCreate))
 	s.mux.Handle("POST /api/instances/{id}", s.apiMutate(s.handleInstanceUpdate))
+	s.mux.Handle("POST /api/instances/test", s.apiMutate(s.handleInstanceTest))
 	s.mux.Handle("DELETE /api/instances/{id}", s.apiMutate(s.handleInstanceDelete))
 
 	s.mux.Handle("GET /api/dashboard", s.apiGet(s.handleDashboardGet))

@@ -115,6 +115,7 @@
           <div class="settings-field"><label>Name</label><input type="text" value="${esc(inst.name)}" data-role="name"></div>
           ${fieldsHTML}
         </div>
+        <button class="save-btn" data-role="test" style="background:var(--surface2);color:var(--text)">Test connection</button>
         <button class="save-btn" data-role="save">Save</button>
         <button class="save-btn" data-role="delete" style="background:var(--red)">Delete</button>
         <span class="save-status" data-role="status"></span>
@@ -136,9 +137,10 @@
       });
       row.querySelector('[data-role="save"]').addEventListener('click', () => saveInstance(row, inst.id));
       row.querySelector('[data-role="delete"]').addEventListener('click', () => deleteInstance(row, inst.id));
+      row.querySelector('[data-role="test"]').addEventListener('click', () => testInstance(row, inst.plugin));
       bindPublicToggle(row);
       CredentialsUI.bindPickers(row);
-      if (inst.plugin === 'weather') WeatherUI.bind(row);
+      if (inst.plugin === 'weather') WeatherUI.bind(row, row.querySelector('[data-role="name"]'));
     }
   }
 
@@ -159,6 +161,20 @@
     }
   }
 
+  async function testInstance(row, pluginType) {
+    const values = {};
+    row.querySelectorAll('input[data-key], select[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
+    const credential_refs = CredentialsUI.collectCredentialRefs(row);
+    const status = row.querySelector('[data-role="status"]');
+    status.textContent = 'Testing…';
+    try {
+      const res = await apiCall('/api/instances/test', 'POST', { plugin: pluginType, values, credential_refs });
+      status.textContent = res.active ? 'Reachable ✓' : `Not reachable: ${res.reason}`;
+    } catch (e) {
+      status.textContent = `Error: ${e.message}`;
+    }
+  }
+
   async function deleteInstance(row, id) {
     if (!confirm('Delete this plugin instance? It will be removed from any dashboard it appears on.')) return;
     try {
@@ -171,13 +187,17 @@
 
   // ---- API keys vault ---------------------------------------------------
 
-  function credentialRowHTML(c) {
+  function credentialRowHTML(c, usedBy) {
+    const usageNote = usedBy.length
+      ? `<div class="plugin-row-meta">Used by: ${usedBy.map(esc).join(', ')}</div>`
+      : `<div class="plugin-row-meta" style="color:var(--muted)">Not used by any instance</div>`;
     return `
       <div class="plugin-row" data-cred="${esc(c.id)}">
         <div class="plugin-row-head">
           <div>
             <div class="plugin-row-title">${esc(c.label)}</div>
             <div class="plugin-row-meta">${esc(c.plugin)} &middot; ${esc(c.field_key)}</div>
+            ${usageNote}
           </div>
           <button class="save-btn" style="background:var(--red)" data-role="delete-cred">Delete</button>
         </div>
@@ -185,15 +205,30 @@
   }
 
   async function loadApiKeys() {
-    const [credData, typesData] = await Promise.all([apiCall('/api/credentials'), apiCall('/api/instance-types')]);
+    const [credData, typesData, instData] = await Promise.all([
+      apiCall('/api/credentials'), apiCall('/api/instance-types'), apiCall('/api/instances'),
+    ]);
+    // Map credential id -> names of instances currently referencing it, so
+    // deleting a key shows exactly what breaks instead of a vague warning.
+    const usageByCred = {};
+    for (const inst of instData.instances) {
+      for (const credId of Object.values(inst.credential_refs || {})) {
+        (usageByCred[credId] = usageByCred[credId] || []).push(inst.name || inst.plugin);
+      }
+    }
+
     const container = document.getElementById('apikeys-list');
     container.innerHTML = credData.credentials.length
-      ? credData.credentials.map(credentialRowHTML).join('')
+      ? credData.credentials.map((c) => credentialRowHTML(c, usageByCred[c.id] || [])).join('')
       : '<div class="empty-state">No API keys saved yet.</div>';
 
     container.querySelectorAll('[data-cred]').forEach((row) => {
       row.querySelector('[data-role="delete-cred"]').addEventListener('click', async () => {
-        if (!confirm('Delete this key? Any plugin instance using it will stop working until you pick a replacement.')) return;
+        const usedBy = usageByCred[row.dataset.cred] || [];
+        const warning = usedBy.length
+          ? `Delete this key? These instances will stop working until you pick a replacement: ${usedBy.join(', ')}.`
+          : 'Delete this key?';
+        if (!confirm(warning)) return;
         await apiCall(`/api/credentials/${encodeURIComponent(row.dataset.cred)}`, 'DELETE');
         loadApiKeys();
       });

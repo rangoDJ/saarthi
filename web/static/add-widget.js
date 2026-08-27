@@ -82,15 +82,32 @@
         <input type="text" id="new-instance-name" placeholder="${esc(type.name)}">
       </div>
       ${fieldsHTML}
+      <button class="save-btn" id="new-instance-test" style="background:var(--surface2);color:var(--text)">Test connection</button>
       <button class="save-btn" id="new-instance-save">Create</button>
       <span class="save-status" id="new-instance-status"></span>`;
     CredentialsUI.bindPickers(form);
-    if (isWeather) WeatherUI.bind(form);
+    if (isWeather) WeatherUI.bind(form, document.getElementById('new-instance-name'));
 
-    document.getElementById('new-instance-save').addEventListener('click', async () => {
+    function collectValues() {
       const values = {};
       form.querySelectorAll('input[data-key], select[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
-      const credential_refs = CredentialsUI.collectCredentialRefs(form);
+      return { values, credential_refs: CredentialsUI.collectCredentialRefs(form) };
+    }
+
+    document.getElementById('new-instance-test').addEventListener('click', async () => {
+      const status = document.getElementById('new-instance-status');
+      status.textContent = 'Testing…';
+      try {
+        const { values, credential_refs } = collectValues();
+        const res = await apiPost('/api/instances/test', { plugin: type.type_id, values, credential_refs });
+        status.textContent = res.active ? 'Reachable ✓' : `Not reachable: ${res.reason}`;
+      } catch (e) {
+        status.textContent = `Error: ${e.message}`;
+      }
+    });
+
+    document.getElementById('new-instance-save').addEventListener('click', async () => {
+      const { values, credential_refs } = collectValues();
       const name = document.getElementById('new-instance-name').value;
       const status = document.getElementById('new-instance-status');
       status.textContent = 'Creating…';

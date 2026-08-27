@@ -23,7 +23,9 @@ import (
 const TypeID = "nextcloud"
 
 func init() {
-	plugin.RegisterFactory(TypeID, "Nextcloud", func() plugin.Widget { return &Widget{} })
+	plugin.RegisterFactory(TypeID, "Nextcloud", func() plugin.Widget {
+		return &Widget{client: &http.Client{Timeout: 10 * time.Second}}
+	})
 }
 
 type Widget struct {
@@ -32,7 +34,9 @@ type Widget struct {
 	baseURL  string
 	username string
 	password string // an app password, not the account password
-	client   *http.Client
+	// Always non-nil — see traefik.Widget's client field comment for why
+	// this can't be lazily initialized inside ApplySettings.
+	client *http.Client
 }
 
 func (w *Widget) SetID(id string)         { w.id = id }
@@ -59,9 +63,6 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.baseURL = base
 	w.username = values["username"]
 	w.password = values["app_password"]
-	if w.client == nil {
-		w.client = &http.Client{Timeout: 10 * time.Second}
-	}
 	w.mu.Unlock()
 	return nil
 }

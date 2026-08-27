@@ -27,7 +27,9 @@ import (
 const TypeID = "crypto"
 
 func init() {
-	plugin.RegisterFactory(TypeID, "Crypto Tracker", func() plugin.Widget { return &Widget{} })
+	plugin.RegisterFactory(TypeID, "Crypto Tracker", func() plugin.Widget {
+		return &Widget{client: &http.Client{Timeout: 8 * time.Second}}
+	})
 }
 
 type Widget struct {
@@ -35,7 +37,9 @@ type Widget struct {
 	mu       sync.RWMutex
 	coins    []string // CoinGecko coin ids, e.g. "bitcoin", "ethereum"
 	currency string
-	client   *http.Client
+	// Always non-nil — see traefik.Widget's client field comment for why
+	// this can't be lazily initialized inside ApplySettings.
+	client *http.Client
 }
 
 func (w *Widget) SetID(id string)         { w.id = id }
@@ -68,9 +72,6 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 
 	w.mu.Lock()
 	w.coins, w.currency = coins, currency
-	if w.client == nil {
-		w.client = &http.Client{Timeout: 8 * time.Second}
-	}
 	w.mu.Unlock()
 	return nil
 }

@@ -33,7 +33,9 @@ import (
 const TypeID = "traefik"
 
 func init() {
-	plugin.RegisterFactory(TypeID, "Traefik", func() plugin.Widget { return &Widget{} })
+	plugin.RegisterFactory(TypeID, "Traefik", func() plugin.Widget {
+		return &Widget{client: &http.Client{Timeout: 10 * time.Second}}
+	})
 }
 
 type Widget struct {
@@ -42,6 +44,11 @@ type Widget struct {
 	baseURL string
 	apiKey  string // sent as Authorization: Bearer, if the instance sits behind an auth-forwarding proxy (e.g. Pangolin)
 
+	// Always non-nil (set at construction, not lazily in ApplySettings): if
+	// ApplySettings ever returns early on invalid input, a widget loaded
+	// from disk at startup still gets Detect()/Collect() called on it
+	// regardless (see manager.spawnInstance), and a nil client there would
+	// panic in a background goroutine and crash the whole process.
 	client *http.Client
 }
 
@@ -70,9 +77,6 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.mu.Lock()
 	w.baseURL = base
 	w.apiKey = values["api_key"]
-	if w.client == nil {
-		w.client = &http.Client{Timeout: 10 * time.Second}
-	}
 	w.mu.Unlock()
 	return nil
 }

@@ -33,7 +33,7 @@
       </div>`;
   }
 
-  function bind(root) {
+  function bind(root, nameInput) {
     const queryInput = root.querySelector('[data-role="weather-query"]');
     if (!queryInput) return;
     const resultsBox = root.querySelector('[data-role="weather-results"]');
@@ -78,6 +78,10 @@
               selectedBox.hidden = false;
               resultsBox.hidden = true;
               resultsBox.innerHTML = '';
+              // Only auto-fill the widget's display name if the user hasn't
+              // already typed one — a search result shouldn't clobber a
+              // deliberate custom name like "Mom's place".
+              if (nameInput && !nameInput.value.trim()) nameInput.value = r.name;
             });
           });
         } catch (e) {

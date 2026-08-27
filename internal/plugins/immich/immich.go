@@ -24,7 +24,9 @@ import (
 const TypeID = "immich"
 
 func init() {
-	plugin.RegisterFactory(TypeID, "Immich", func() plugin.Widget { return &Widget{} })
+	plugin.RegisterFactory(TypeID, "Immich", func() plugin.Widget {
+		return &Widget{client: &http.Client{Timeout: 10 * time.Second}}
+	})
 }
 
 type Widget struct {
@@ -32,7 +34,9 @@ type Widget struct {
 	mu      sync.RWMutex
 	baseURL string
 	apiKey  string
-	client  *http.Client
+	// Always non-nil — see traefik.Widget's client field comment for why
+	// this can't be lazily initialized inside ApplySettings.
+	client *http.Client
 }
 
 func (w *Widget) SetID(id string)         { w.id = id }
@@ -57,9 +61,6 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.mu.Lock()
 	w.baseURL = base
 	w.apiKey = values["api_key"]
-	if w.client == nil {
-		w.client = &http.Client{Timeout: 10 * time.Second}
-	}
 	w.mu.Unlock()
 	return nil
 }

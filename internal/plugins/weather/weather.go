@@ -21,7 +21,9 @@ import (
 const TypeID = "weather"
 
 func init() {
-	plugin.RegisterFactory(TypeID, "Weather", func() plugin.Widget { return &Widget{} })
+	plugin.RegisterFactory(TypeID, "Weather", func() plugin.Widget {
+		return &Widget{client: &http.Client{Timeout: 5 * time.Second}}
+	})
 }
 
 const (
@@ -91,12 +93,14 @@ func Geocode(ctx context.Context, client *http.Client, query string) ([]GeoResul
 }
 
 type Widget struct {
-	id     string
-	mu     sync.RWMutex
-	label  string
-	lat    float64
-	lon    float64
-	units  string // "metric" or "imperial"
+	id    string
+	mu    sync.RWMutex
+	label string
+	lat   float64
+	lon   float64
+	units string // "metric" or "imperial"
+	// Always non-nil — see traefik.Widget's client field comment for why
+	// this can't be lazily initialized inside ApplySettings.
 	client *http.Client
 }
 
@@ -143,9 +147,6 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.mu.Lock()
 	w.label = strings.TrimSpace(values["label"])
 	w.lat, w.lon, w.units = lat, lon, units
-	if w.client == nil {
-		w.client = &http.Client{Timeout: 5 * time.Second}
-	}
 	w.mu.Unlock()
 	return nil
 }
