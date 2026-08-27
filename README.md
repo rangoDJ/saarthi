@@ -76,9 +76,6 @@ Two ways to authenticate, checked in this order:
    `DASHBOARD_ALLOW_SIGNUPS=false`. There's no admin/user permission split
    yet beyond "who created the account first" — see **Known limitations**.
 
-For local testing without a proxy in front, `DASHBOARD_DEV_USER=yourname`
-still works and bypasses both of the above entirely, treating every request
-as that user. **Do not set this in production.**
 
 ## Configuration
 
@@ -91,7 +88,6 @@ All configuration is environment variables, prefixed `DASHBOARD_`.
 | `DASHBOARD_TOKEN` | *(empty)* | Shared secret required (as `X-Dashboard-Token`) on mutating requests |
 | `DASHBOARD_ALLOWED_HOSTS` | *(empty)* | Comma-separated allowlist of `Host` headers / CIDR ranges (DNS-rebinding protection) |
 | `DASHBOARD_AUTH_HEADER` | `X-Authentik-Username` | Header your reverse proxy sets with the authenticated username |
-| `DASHBOARD_DEV_USER` | *(empty)* | **Dev only** — fallback identity when the auth header is absent |
 | `DASHBOARD_ALLOW_SIGNUPS` | `true` | Set to `false` to disable `/signup` (the setup wizard for the first admin account still always works) |
 | `DASHBOARD_ACCOUNTS_FILE` | `<settings dir>/accounts.json` | Where local login accounts (bcrypt hashes only) are stored |
 | `DASHBOARD_SETTINGS_DIR` | `data` | Directory for settings storage — `global.json` plus one `users/<name>.json` per user, created/read lazily as each user is seen |

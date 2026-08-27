@@ -117,13 +117,22 @@
     return null;
   }
 
+  // Structural changes (add/remove a widget) save immediately: a debounced
+  // save can be silently cancelled by navigating to another page (e.g.
+  // Settings) before the timer fires, which is exactly how a just-added
+  // widget could vanish on the next visit. Debouncing is only appropriate
+  // for continuous drag/resize events, where saving on every intermediate
+  // frame would be wasteful.
+  async function saveLayoutNow() {
+    clearTimeout(saveLayoutDebounced._t);
+    try {
+      await apiPost('/api/dashboard', { layout: layoutFromGrid() });
+    } catch (e) { console.error('failed to save layout', e); }
+  }
+
   function saveLayoutDebounced() {
     clearTimeout(saveLayoutDebounced._t);
-    saveLayoutDebounced._t = setTimeout(async () => {
-      try {
-        await apiPost('/api/dashboard', { layout: layoutFromGrid() });
-      } catch (e) { console.error('failed to save layout', e); }
-    }, 500);
+    saveLayoutDebounced._t = setTimeout(saveLayoutNow, 500);
   }
 
   function layoutFromGrid() {
@@ -201,7 +210,7 @@
     if (!ref) return;
     layout = layout.filter((l) => l.ref !== ref);
     buildGrid();
-    saveLayoutDebounced();
+    saveLayoutNow();
   });
 
   async function pollMetricsOnce() {
@@ -273,7 +282,7 @@
 
   window.DashboardApp = {
     reload: boot, getPlugins: () => plugins, getLayout: () => layout,
-    addToLayout, refreshPlugins, buildGrid, saveLayoutDebounced,
+    addToLayout, refreshPlugins, buildGrid, saveLayoutDebounced, saveLayoutNow,
   };
 
   function addToLayout(ref) {
@@ -281,7 +290,7 @@
     const maxY = layout.reduce((m, l) => Math.max(m, l.y + l.h), 0);
     layout.push({ ref, x: 0, y: maxY, w: 4, h: 4 });
     buildGrid();
-    saveLayoutDebounced();
+    saveLayoutNow();
   }
 
   document.addEventListener('DOMContentLoaded', boot);

@@ -103,6 +103,7 @@ func (s *Server) routes(staticDir string) {
 	s.mux.Handle("DELETE /api/credentials/{id}", s.apiMutate(s.handleCredentialDelete))
 
 	s.mux.Handle("GET /api/instance-types", s.apiGet(s.handleInstanceTypes))
+	s.mux.Handle("GET /api/plugins/weather/geocode", s.apiGet(s.handleWeatherGeocode))
 	s.mux.Handle("GET /api/instances", s.apiGet(s.handleInstancesList))
 	s.mux.Handle("POST /api/instances", s.apiMutate(s.handleInstanceCreate))
 	s.mux.Handle("POST /api/instances/{id}", s.apiMutate(s.handleInstanceUpdate))

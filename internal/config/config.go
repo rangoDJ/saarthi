@@ -34,7 +34,6 @@ type Config struct {
 	AuthToken string
 
 	AuthHeaderName string
-	AuthDevUser    string
 
 	AccountsPath string
 	AllowSignups bool
@@ -188,7 +187,6 @@ func Load() (*Config, error) {
 		AllowedNetworks: allowedNetworks,
 		AuthToken:       env("DASHBOARD_TOKEN", ""),
 		AuthHeaderName:  env("DASHBOARD_AUTH_HEADER", "X-Authentik-Username"),
-		AuthDevUser:     env("DASHBOARD_DEV_USER", ""),
 		AccountsPath:    env("DASHBOARD_ACCOUNTS_FILE", filepath.Join(env("DASHBOARD_SETTINGS_DIR", "data"), "accounts.json")),
 		AllowSignups:    allowSignups,
 		LogLevel:        env("DASHBOARD_LOG_LEVEL", "INFO"),

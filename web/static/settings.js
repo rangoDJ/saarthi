@@ -99,9 +99,9 @@
   function renderInstance(inst, credentials) {
     const statusClass = inst.active ? 'active' : (inst.enabled ? 'inactive' : '');
     const statusText = inst.active ? 'Active' : (inst.reason || (inst.enabled ? 'Inactive' : 'Disabled'));
-    const fieldsHTML = (inst.fields || [])
-      .map((f) => fieldInput(inst, f, credentials))
-      .join('');
+    const fieldsHTML = inst.plugin === 'weather'
+      ? WeatherUI.fieldHTML(inst.values)
+      : (inst.fields || []).map((f) => fieldInput(inst, f, credentials)).join('');
     return `
       <div class="plugin-row" data-instance="${esc(inst.id)}">
         <div class="plugin-row-head">
@@ -138,6 +138,7 @@
       row.querySelector('[data-role="delete"]').addEventListener('click', () => deleteInstance(row, inst.id));
       bindPublicToggle(row);
       CredentialsUI.bindPickers(row);
+      if (inst.plugin === 'weather') WeatherUI.bind(row);
     }
   }
 
@@ -145,7 +146,7 @@
     const enabled = row.querySelector('[data-role="toggle"]').classList.contains('on');
     const name = row.querySelector('[data-role="name"]').value;
     const values = {};
-    row.querySelectorAll('.settings-field input[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
+    row.querySelectorAll('input[data-key], select[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
     const credential_refs = CredentialsUI.collectCredentialRefs(row);
     const status = row.querySelector('[data-role="status"]');
     status.textContent = 'Saving…';

@@ -69,6 +69,37 @@
   font-size: 13px;
 }
 
+.weather-search-field { position: relative; margin-bottom: 8px; }
+.weather-search-field label {
+  display: block; font-size: 12px; color: var(--muted2); margin-bottom: 4px;
+}
+.weather-search-field > input[type="text"] {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+.weather-search-results {
+  position: relative;
+  margin-top: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.weather-result {
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.weather-result:hover { background: var(--surface); }
+.weather-result-empty { padding: 7px 10px; font-size: 12px; color: var(--muted); }
+.weather-selected { margin-top: 6px; font-size: 12px; color: var(--green); }
+
 .visibility-row {
   display: flex; align-items: center; justify-content: space-between;
   margin-top: 10px;

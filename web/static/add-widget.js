@@ -72,19 +72,24 @@
   async function renderNewInstanceForm(type) {
     const form = document.getElementById('new-instance-form');
     const credentials = await CredentialsUI.loadCredentials();
+    const isWeather = type.type_id === 'weather';
+    const fieldsHTML = isWeather
+      ? WeatherUI.fieldHTML(null)
+      : (type.fields || []).map((f) => fieldInput(type.type_id, f, credentials)).join('');
     form.innerHTML = `
       <div class="settings-field">
         <label>Name</label>
         <input type="text" id="new-instance-name" placeholder="${esc(type.name)}">
       </div>
-      ${(type.fields || []).map((f) => fieldInput(type.type_id, f, credentials)).join('')}
+      ${fieldsHTML}
       <button class="save-btn" id="new-instance-save">Create</button>
       <span class="save-status" id="new-instance-status"></span>`;
     CredentialsUI.bindPickers(form);
+    if (isWeather) WeatherUI.bind(form);
 
     document.getElementById('new-instance-save').addEventListener('click', async () => {
       const values = {};
-      form.querySelectorAll('.settings-field input[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
+      form.querySelectorAll('input[data-key], select[data-key]').forEach((input) => { values[input.dataset.key] = input.value; });
       const credential_refs = CredentialsUI.collectCredentialRefs(form);
       const name = document.getElementById('new-instance-name').value;
       const status = document.getElementById('new-instance-status');

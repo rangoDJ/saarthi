@@ -17,9 +17,6 @@ func (s *Server) identify(r *http.Request) (string, bool) {
 	if user := strings.TrimSpace(r.Header.Get(s.cfg.AuthHeaderName)); user != "" {
 		return user, true
 	}
-	if s.cfg.AuthDevUser != "" {
-		return s.cfg.AuthDevUser, true
-	}
 	if c, err := r.Cookie(session.CookieName); err == nil {
 		if user, ok := s.sessions.Lookup(c.Value); ok {
 			return user, true

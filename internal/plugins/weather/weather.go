@@ -24,7 +24,71 @@ func init() {
 	plugin.RegisterFactory(TypeID, "Weather", func() plugin.Widget { return &Widget{} })
 }
 
-const apiBase = "https://api.open-meteo.com/v1/forecast"
+const (
+	apiBase     = "https://api.open-meteo.com/v1/forecast"
+	geocodeBase = "https://geocoding-api.open-meteo.com/v1/search"
+)
+
+// GeoResult is one city-search match.
+type GeoResult struct {
+	Name      string  `json:"name"`
+	Country   string  `json:"country"`
+	Admin1    string  `json:"admin1"` // state/region, when available
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+type geocodeResponse struct {
+	Results []struct {
+		Name      string  `json:"name"`
+		Country   string  `json:"country"`
+		Admin1    string  `json:"admin1"`
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+	} `json:"results"`
+}
+
+// Geocode looks up candidate cities for a free-text query via Open-Meteo's
+// geocoding API — the same no-API-key service the widget's forecast data
+// comes from — so the "Add widget" UI can offer a city search instead of
+// asking the user to already know their location's latitude/longitude.
+func Geocode(ctx context.Context, client *http.Client, query string) ([]GeoResult, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, nil
+	}
+	q := url.Values{}
+	q.Set("name", query)
+	q.Set("count", "8")
+	q.Set("language", "en")
+	q.Set("format", "json")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, geocodeBase+"?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d from geocoding API", res.StatusCode)
+	}
+
+	var body geocodeResponse
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	out := make([]GeoResult, 0, len(body.Results))
+	for _, r := range body.Results {
+		out = append(out, GeoResult{
+			Name: r.Name, Country: r.Country, Admin1: r.Admin1,
+			Latitude: r.Latitude, Longitude: r.Longitude,
+		})
+	}
+	return out, nil
+}
 
 type Widget struct {
 	id     string
