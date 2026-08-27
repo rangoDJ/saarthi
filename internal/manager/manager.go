@@ -226,7 +226,20 @@ func (m *Manager) spawnInstance(user, id string, inst settings.Instance) {
 	m.resolveInstance(user, id)
 }
 
+// resolveInstance (re)computes one instance's active state, including
+// calling its Detect() — which for most instance types (Traefik, Immich,
+// Nextcloud, ...) makes a real network call to an external service and can
+// take seconds, or its full client timeout, to fail. That work always runs
+// in its own goroutine so it never blocks the caller: not the HTTP handler
+// that just created/updated the instance (so "Create" in the UI returns
+// immediately instead of hanging until Immich responds or times out), and
+// not redetectLoop's iteration over every other instance (so one slow
+// service can't delay redetecting everyone else's).
 func (m *Manager) resolveInstance(user, id string) {
+	go m.resolveInstanceNow(user, id)
+}
+
+func (m *Manager) resolveInstanceNow(user, id string) {
 	key := instanceKey(user, id)
 	m.mu.RLock()
 	entry, ok := m.instances[key]

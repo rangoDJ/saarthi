@@ -71,7 +71,7 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.baseURL = base
 	w.apiKey = values["api_key"]
 	if w.client == nil {
-		w.client = &http.Client{Timeout: 5 * time.Second}
+		w.client = &http.Client{Timeout: 10 * time.Second}
 	}
 	w.mu.Unlock()
 	return nil

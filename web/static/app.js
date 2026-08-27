@@ -143,7 +143,27 @@
   }
 
   function buildGrid() {
+    // GridStack keeps its own internal engine state (node positions, ids)
+    // separate from the DOM. Previously this function replaced the DOM
+    // (innerHTML = '') and called GridStack.init() again on the same
+    // container without destroying the prior instance first — GridStack
+    // does not treat that as "reinitialize from scratch": its engine kept
+    // believing the OLD set of widgets still existed, so grid.save() (used
+    // to build the payload for POST /api/dashboard) kept reporting a
+    // removed widget as still present. Destroying the previous instance
+    // before rebuilding forces a real re-scan of the new DOM.
     const container = document.getElementById('grid');
+    if (grid) {
+      grid.destroy(false); // false: we manage the DOM ourselves below
+      grid = null;
+      // GridStack caches its instance on the container element itself
+      // (container.gridstack) and GridStack.init() reuses that cached
+      // instance — including its stale internal engine/node list — if the
+      // property is still set, even after destroy(). Clearing it forces a
+      // genuinely fresh instance that re-scans the DOM we're about to
+      // rebuild below, instead of "resurrecting" widgets we just removed.
+      container.gridstack = null;
+    }
     container.innerHTML = '';
 
     const items = layout.filter((l) => {
@@ -202,6 +222,20 @@
   }
 
   function cssEscape(s) { return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
+
+  // GridStack's oneColumnSize option only picks the initial column count at
+  // GridStack.init() time — this build has no built-in window-resize
+  // listener that re-checks it afterward (confirmed: no 'resize' listener
+  // anywhere in the vendored bundle), so without this the grid would stay
+  // frozen at whatever column count it started with, never collapsing to a
+  // single column on a narrower window or expanding back on a wider one.
+  let resizeDebounce;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeDebounce);
+    resizeDebounce = setTimeout(() => {
+      if (grid) grid.checkDynamicColumn();
+    }, 150);
+  });
 
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-remove');

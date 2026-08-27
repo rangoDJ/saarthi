@@ -60,7 +60,7 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 	w.username = values["username"]
 	w.password = values["app_password"]
 	if w.client == nil {
-		w.client = &http.Client{Timeout: 5 * time.Second}
+		w.client = &http.Client{Timeout: 10 * time.Second}
 	}
 	w.mu.Unlock()
 	return nil
