@@ -2,9 +2,9 @@ services:
   saarthi:
     image: ghcr.io/rangodj/saarthi:latest
     ports:
-      - "8080:8080"
+      - "8090:8090"
     environment:
-      DASHBOARD_PORT: "8080"
+      DASHBOARD_PORT: "8090"
       # Required once you're not on localhost-only access: a shared secret
       # for mutating requests, and/or a Host-header allowlist. Without
       # either, the app deliberately disables all mutating routes rather

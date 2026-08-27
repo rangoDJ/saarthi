@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,6 +35,9 @@ type Config struct {
 
 	AuthHeaderName string
 	AuthDevUser    string
+
+	AccountsPath string
+	AllowSignups bool
 
 	LogLevel string
 }
@@ -136,11 +140,15 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	port, err := envInt("DASHBOARD_PORT", 8080)
+	port, err := envInt("DASHBOARD_PORT", 8090)
 	if err != nil {
 		return nil, err
 	}
 	rebootEnabled, err := envBool("DASHBOARD_ENABLE_REBOOT", false)
+	if err != nil {
+		return nil, err
+	}
+	allowSignups, err := envBool("DASHBOARD_ALLOW_SIGNUPS", true)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +189,8 @@ func Load() (*Config, error) {
 		AuthToken:       env("DASHBOARD_TOKEN", ""),
 		AuthHeaderName:  env("DASHBOARD_AUTH_HEADER", "X-Authentik-Username"),
 		AuthDevUser:     env("DASHBOARD_DEV_USER", ""),
+		AccountsPath:    env("DASHBOARD_ACCOUNTS_FILE", filepath.Join(env("DASHBOARD_SETTINGS_DIR", "data"), "accounts.json")),
+		AllowSignups:    allowSignups,
 		LogLevel:        env("DASHBOARD_LOG_LEVEL", "INFO"),
 	}
 	return cfg, nil

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign up — saarthi</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/authpage.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1>Sign up</h1>
+      <div class="sub">saarthi</div>
+      {{if .Disabled}}
+      <div class="auth-error">Sign-ups are disabled on this instance. Ask the admin for an invite.</div>
+      <div class="auth-footer"><a href="/login">Back to log in</a></div>
+      {{else}}
+      {{if .Error}}<div class="auth-error">{{.Error}}</div>{{end}}
+      <form method="post" action="/signup">
+        <div class="auth-field">
+          <label>Username</label>
+          <input type="text" name="username" autocomplete="username" required autofocus>
+        </div>
+        <div class="auth-field">
+          <label>Password (min. 8 characters)</label>
+          <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="auth-field">
+          <label>Confirm password</label>
+          <input type="password" name="confirm" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button class="auth-submit" type="submit">Create account</button>
+      </form>
+      <div class="auth-footer">Already have an account? <a href="/login">Log in</a></div>
+      {{end}}
+    </div>
+  </div>
+</body>
+</html>

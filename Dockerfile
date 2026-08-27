@@ -1,5 +1,5 @@
 # --- build stage ---
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -21,5 +21,5 @@ WORKDIR /app
 COPY --from=build /out/dashboard /app/dashboard
 COPY web/ /app/web/
 
-EXPOSE 8080
+EXPOSE 8090
 ENTRYPOINT ["/app/dashboard"]

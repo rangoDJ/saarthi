@@ -5,7 +5,7 @@ binary, minimal Docker image, per-user customizable dashboards, and a
 public read-only share link for anything you want to show off without
 giving out access to the rest of your homelab.
 
-![Go](https://img.shields.io/badge/go-1.24%2B-00ADD8)
+![Go](https://img.shields.io/badge/go-1.25%2B-00ADD8)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 ## Features
@@ -26,10 +26,11 @@ giving out access to the rest of your homelab.
 - **Backup & restore** — each user can download their own dashboard
   (instances, API keys, layout, share settings) as a JSON file and restore
   it later, live, no restart required.
-- **No login system of its own** — identity comes from a forward-auth
-  header injected by a reverse proxy (Authentik, Authelia, Traefik
-  forward-auth, etc.). Point it at your existing SSO instead of managing
-  another set of passwords.
+- **Built-in login, or bring your own SSO** — a first-run setup wizard
+  creates the admin account; after that, anyone can sign up unless you
+  disable it. If a forward-auth header (Authentik, Authelia, Traefik
+  forward-auth, ...) is present on a request, it's trusted instead — so you
+  can point this at your existing SSO and skip local accounts entirely.
 
 ### Available plugins
 
@@ -53,23 +54,31 @@ docker compose up -d
 
 This pulls the published image from GHCR — nothing to build locally. Then:
 
-1. Put the dashboard behind a reverse proxy that authenticates requests and
-   injects an identity header (see **Authentication** below).
-2. Visit the dashboard, click **Settings**, add any API keys you need under
-   **API keys**, then add plugin instances from the main dashboard's
+1. Open the dashboard — you'll land on a setup wizard to create the admin
+   account (only shown while no accounts exist).
+2. Log in, click **Settings**, add any API keys you need under **API
+   keys**, then add plugin instances from the main dashboard's
    **+ Add widget** button.
 
 ## Authentication
 
-saarthi has no built-in login. It trusts one HTTP header — by default
-`X-Authentik-Username` — set by whatever sits in front of it. If you're not
-running Authentik, point `DASHBOARD_AUTH_HEADER` at whatever your proxy
-calls it (e.g. Authelia's `Remote-User`, or a custom header from your own
-forward-auth setup).
+Two ways to authenticate, checked in this order:
 
-For local testing without a proxy, set `DASHBOARD_DEV_USER=yourname` — every
-request is then treated as that user. **Do not set this in production**; it
-bypasses authentication entirely.
+1. **Forward-auth header** — if your reverse proxy (Authentik, Authelia,
+   Traefik forward-auth, ...) sets an identity header on the request,
+   saarthi trusts it outright and skips its own login entirely. Default
+   header name is `X-Authentik-Username`; point `DASHBOARD_AUTH_HEADER` at
+   whatever your proxy calls it (e.g. Authelia's `Remote-User`).
+2. **Built-in accounts** — if no header is present, saarthi falls back to
+   its own login (bcrypt-hashed passwords, session cookies). The first
+   account ever created (via the `/setup` wizard) is the admin; anyone else
+   can self-register at `/signup` unless you set
+   `DASHBOARD_ALLOW_SIGNUPS=false`. There's no admin/user permission split
+   yet beyond "who created the account first" — see **Known limitations**.
+
+For local testing without a proxy in front, `DASHBOARD_DEV_USER=yourname`
+still works and bypasses both of the above entirely, treating every request
+as that user. **Do not set this in production.**
 
 ## Configuration
 
@@ -78,11 +87,13 @@ All configuration is environment variables, prefixed `DASHBOARD_`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `DASHBOARD_HOST` | `0.0.0.0` | Listen address |
-| `DASHBOARD_PORT` | `8080` | Listen port |
+| `DASHBOARD_PORT` | `8090` | Listen port |
 | `DASHBOARD_TOKEN` | *(empty)* | Shared secret required (as `X-Dashboard-Token`) on mutating requests |
 | `DASHBOARD_ALLOWED_HOSTS` | *(empty)* | Comma-separated allowlist of `Host` headers / CIDR ranges (DNS-rebinding protection) |
 | `DASHBOARD_AUTH_HEADER` | `X-Authentik-Username` | Header your reverse proxy sets with the authenticated username |
 | `DASHBOARD_DEV_USER` | *(empty)* | **Dev only** — fallback identity when the auth header is absent |
+| `DASHBOARD_ALLOW_SIGNUPS` | `true` | Set to `false` to disable `/signup` (the setup wizard for the first admin account still always works) |
+| `DASHBOARD_ACCOUNTS_FILE` | `<settings dir>/accounts.json` | Where local login accounts (bcrypt hashes only) are stored |
 | `DASHBOARD_SETTINGS_DIR` | `data` | Directory for settings storage — `global.json` plus one `users/<name>.json` per user, created/read lazily as each user is seen |
 | `DASHBOARD_LOG_LEVEL` | `INFO` | Set to `DEBUG` for verbose per-request and per-collector logging |
 
@@ -101,7 +112,9 @@ internal/plugin/      the Widget interface + registry every plugin implements/se
 internal/manager/     resolves each widget's effective active state (enabled + detected/reachable) and drives the scheduler
 internal/scheduler/   runs each active widget's Collect() on its own interval, holds the latest-value snapshot
 internal/settings/    JSON-file-backed persistence: global toggles, per-user instances/credentials/layout
-internal/auth/        forward-auth header identification middleware
+internal/localauth/   bcrypt-hashed local account store (setup wizard, signups)
+internal/session/     in-memory session cookies for local accounts
+internal/auth/        request-context carrier for the resolved username (see internal/api/authflow.go for how it's resolved)
 internal/api/         HTTP routes + security middleware
 internal/plugins/*/   one package per plugin (cpu, mem, net, traefik, weather, worldclock, immich, nextcloud, stocks, crypto)
 web/                  frontend — vanilla JS widget registry + GridStack.js grid, no build step
@@ -135,7 +148,7 @@ go vet ./...
 go run ./cmd/dashboard
 ```
 
-Requires Go 1.24+. No cgo, no external tools — the built-in plugins
+Requires Go 1.25+. No cgo, no external tools — the built-in plugins
 (CPU/mem/net) and every optional plugin talk to plain HTTP APIs, so the
 binary is fully static and the runtime image needs nothing beyond
 ca-certificates.
@@ -148,6 +161,13 @@ ca-certificates.
 - No disk-usage plugin yet.
 - Third-party plugins currently require writing Go and rebuilding the
   image — there's no external/sidecar plugin protocol (yet).
+- No admin/user roles — every authenticated user can toggle the shared
+  host-wide widgets (CPU/mem/net) on or off for everyone, and any account
+  can back up/restore only its own data, but there's no privileged
+  "manage other users" surface yet.
+- Sessions for local accounts are in-memory only — a server restart logs
+  everyone out (forward-auth-header users are unaffected, since that
+  identity comes from the proxy on every request).
 
 ## License
 

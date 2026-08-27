@@ -18,8 +18,10 @@ import (
 
 	"github.com/rangoDJ/saarthi/internal/api"
 	"github.com/rangoDJ/saarthi/internal/config"
+	"github.com/rangoDJ/saarthi/internal/localauth"
 	"github.com/rangoDJ/saarthi/internal/manager"
 	"github.com/rangoDJ/saarthi/internal/scheduler"
+	"github.com/rangoDJ/saarthi/internal/session"
 	"github.com/rangoDJ/saarthi/internal/settings"
 
 	// Blank-import every built-in/optional plugin package so its init()
@@ -67,6 +69,12 @@ func run() error {
 		return fmt.Errorf("loading settings store: %w", err)
 	}
 
+	accounts, err := localauth.Open(cfg.AccountsPath)
+	if err != nil {
+		return fmt.Errorf("loading accounts store: %w", err)
+	}
+	sessions := session.New()
+
 	sched := scheduler.New(log)
 	mgr := manager.New(ctx, log, cfg.Plugin, store, sched)
 	mgr.InitAll()
@@ -81,7 +89,7 @@ func run() error {
 		staticDir = filepath.Join(webDir, "static")
 	}
 
-	srv := api.NewServer(cfg, log, sched, mgr, tmpl, staticDir)
+	srv := api.NewServer(cfg, log, sched, mgr, accounts, sessions, tmpl, staticDir)
 
 	addr := fmt.Sprintf("%s:%d", cfg.ListenHost, cfg.ListenPort)
 	httpSrv := &http.Server{

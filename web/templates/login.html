@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in — saarthi</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/authpage.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1>Log in</h1>
+      <div class="sub">saarthi</div>
+      {{if .Error}}<div class="auth-error">{{.Error}}</div>{{end}}
+      <form method="post" action="/login">
+        <div class="auth-field">
+          <label>Username</label>
+          <input type="text" name="username" autocomplete="username" required autofocus>
+        </div>
+        <div class="auth-field">
+          <label>Password</label>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </div>
+        <button class="auth-submit" type="submit">Log in</button>
+      </form>
+      {{if .AllowSignups}}
+      <div class="auth-footer">Don't have an account? <a href="/signup">Sign up</a></div>
+      {{end}}
+    </div>
+  </div>
+</body>
+</html>

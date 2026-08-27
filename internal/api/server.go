@@ -1,10 +1,11 @@
 // Package api wires the HTTP server: authenticated per-user routes (/,
 // /settings, /api/metrics, /api/instances, /api/dashboard, /api/share),
-// public read-only share routes (/share/{token}), and the security
-// middleware chain (host allowlist, CSRF-style header check, token auth,
-// response hardening, gzip). User identity comes from a forward-auth
-// header (see internal/auth) — this app has no login/password system of
-// its own.
+// saarthi's own optional login system (/setup, /login, /signup, /logout —
+// see authflow.go), public read-only share routes (/share/{token}), and
+// the security middleware chain (host allowlist, CSRF-style header check,
+// token auth, response hardening, gzip). Identity resolution prefers a
+// forward-auth header (an SSO proxy in front of the app) and falls back to
+// the local login system's session cookie — see authflow.go.
 package api
 
 import (
@@ -16,8 +17,10 @@ import (
 
 	"github.com/rangoDJ/saarthi/internal/auth"
 	"github.com/rangoDJ/saarthi/internal/config"
+	"github.com/rangoDJ/saarthi/internal/localauth"
 	"github.com/rangoDJ/saarthi/internal/manager"
 	"github.com/rangoDJ/saarthi/internal/scheduler"
+	"github.com/rangoDJ/saarthi/internal/session"
 )
 
 // Server holds everything the HTTP handlers need.
@@ -26,18 +29,22 @@ type Server struct {
 	log       *slog.Logger
 	sched     *scheduler.Scheduler
 	mgr       *manager.Manager
+	accounts  *localauth.Store
+	sessions  *session.Store
 	startedAt time.Time
 	tmpl      *template.Template
 
 	mux *http.ServeMux
 }
 
-func NewServer(cfg *config.Config, log *slog.Logger, sched *scheduler.Scheduler, mgr *manager.Manager, tmpl *template.Template, staticDir string) *Server {
+func NewServer(cfg *config.Config, log *slog.Logger, sched *scheduler.Scheduler, mgr *manager.Manager, accounts *localauth.Store, sessions *session.Store, tmpl *template.Template, staticDir string) *Server {
 	s := &Server{
 		cfg:       cfg,
 		log:       log,
 		sched:     sched,
 		mgr:       mgr,
+		accounts:  accounts,
+		sessions:  sessions,
 		startedAt: time.Now(),
 		tmpl:      tmpl,
 		mux:       http.NewServeMux(),
@@ -50,87 +57,93 @@ func (s *Server) Handler() http.Handler {
 	return chain(s.mux, requestLogger(s.log), securityHeaders, hostGuard(s.cfg))
 }
 
-// ensureUserLoaded wraps an already-auth'd handler, lazily loading the
-// requesting user's saved plugin instances (from their own settings file)
-// the first time they're seen this process run — see manager.EnsureUser.
-func (s *Server) ensureUserLoaded(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if user, ok := auth.UserFromContext(r.Context()); ok {
-			s.mgr.EnsureUser(user)
-		}
-		next.ServeHTTP(w, r)
-	})
+// apiGet gates a read-only JSON endpoint behind identity resolution, then
+// gzips the response.
+func (s *Server) apiGet(fn http.HandlerFunc) http.Handler {
+	return s.requireAuthAPI(gzipCompress(fn).ServeHTTP)
+}
+
+// apiMutate gates a state-changing JSON endpoint behind identity
+// resolution and the CSRF/token/DANGEROUS_EXPOSURE mutation guard.
+func (s *Server) apiMutate(fn http.HandlerFunc) http.Handler {
+	return s.requireAuthAPI(mutationGuard(s.cfg)(fn).ServeHTTP)
 }
 
 func (s *Server) routes(staticDir string) {
-	protect := func(h http.Handler) http.Handler {
-		return auth.Middleware(auth.Config{HeaderName: s.cfg.AuthHeaderName, DevUser: s.cfg.AuthDevUser})(s.ensureUserLoaded(h))
-	}
-	mutate := mutationGuard(s.cfg)
-
 	// Public, unauthenticated.
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /share/{token}", s.handleSharePage)
-	s.mux.Handle("GET /api/public/{token}/plugins", gzipHandler(s.handlePublicPlugins))
-	s.mux.Handle("GET /api/public/{token}/metrics", gzipHandler(s.handlePublicMetrics))
+	s.mux.Handle("GET /api/public/{token}/plugins", gzipCompress(http.HandlerFunc(s.handlePublicPlugins)))
+	s.mux.Handle("GET /api/public/{token}/metrics", gzipCompress(http.HandlerFunc(s.handlePublicMetrics)))
 	if staticDir != "" {
 		s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir))))
 	}
 
+	// saarthi's own login system — see authflow.go.
+	s.mux.HandleFunc("GET /setup", s.handleSetupPage)
+	s.mux.HandleFunc("POST /setup", s.handleSetupSubmit)
+	s.mux.HandleFunc("GET /login", s.handleLoginPage)
+	s.mux.HandleFunc("POST /login", s.handleLoginSubmit)
+	s.mux.HandleFunc("GET /signup", s.handleSignupPage)
+	s.mux.HandleFunc("POST /signup", s.handleSignupSubmit)
+	s.mux.HandleFunc("POST /logout", s.handleLogout)
+
 	// Authenticated, per-user.
-	s.mux.Handle("GET /{$}", protect(http.HandlerFunc(s.handleIndex)))
-	s.mux.Handle("GET /settings", protect(http.HandlerFunc(s.handleSettingsPage)))
-	s.mux.Handle("GET /api/me", protect(gzipHandler(s.handleMe)))
-	s.mux.Handle("GET /api/metrics", protect(gzipHandler(s.handleMetrics)))
-	s.mux.Handle("GET /api/plugins", protect(gzipHandler(s.handlePlugins)))
+	s.mux.Handle("GET /{$}", s.requireAuthPage(s.handleIndex))
+	s.mux.Handle("GET /settings", s.requireAuthPage(s.handleSettingsPage))
+	s.mux.Handle("GET /api/me", s.apiGet(s.handleMe))
+	s.mux.Handle("GET /api/metrics", s.apiGet(s.handleMetrics))
+	s.mux.Handle("GET /api/plugins", s.apiGet(s.handlePlugins))
 
-	s.mux.Handle("GET /api/settings", protect(gzipHandler(s.handleGlobalSettingsList)))
-	s.mux.Handle("POST /api/settings/{id}", protect(mutate(http.HandlerFunc(s.handleGlobalSettingsSave))))
+	s.mux.Handle("GET /api/settings", s.apiGet(s.handleGlobalSettingsList))
+	s.mux.Handle("POST /api/settings/{id}", s.apiMutate(s.handleGlobalSettingsSave))
 
-	s.mux.Handle("GET /api/credentials", protect(gzipHandler(s.handleCredentialsList)))
-	s.mux.Handle("POST /api/credentials", protect(mutate(http.HandlerFunc(s.handleCredentialCreate))))
-	s.mux.Handle("DELETE /api/credentials/{id}", protect(mutate(http.HandlerFunc(s.handleCredentialDelete))))
+	s.mux.Handle("GET /api/credentials", s.apiGet(s.handleCredentialsList))
+	s.mux.Handle("POST /api/credentials", s.apiMutate(s.handleCredentialCreate))
+	s.mux.Handle("DELETE /api/credentials/{id}", s.apiMutate(s.handleCredentialDelete))
 
-	s.mux.Handle("GET /api/instance-types", protect(gzipHandler(s.handleInstanceTypes)))
-	s.mux.Handle("GET /api/instances", protect(gzipHandler(s.handleInstancesList)))
-	s.mux.Handle("POST /api/instances", protect(mutate(http.HandlerFunc(s.handleInstanceCreate))))
-	s.mux.Handle("POST /api/instances/{id}", protect(mutate(http.HandlerFunc(s.handleInstanceUpdate))))
-	s.mux.Handle("DELETE /api/instances/{id}", protect(mutate(http.HandlerFunc(s.handleInstanceDelete))))
+	s.mux.Handle("GET /api/instance-types", s.apiGet(s.handleInstanceTypes))
+	s.mux.Handle("GET /api/instances", s.apiGet(s.handleInstancesList))
+	s.mux.Handle("POST /api/instances", s.apiMutate(s.handleInstanceCreate))
+	s.mux.Handle("POST /api/instances/{id}", s.apiMutate(s.handleInstanceUpdate))
+	s.mux.Handle("DELETE /api/instances/{id}", s.apiMutate(s.handleInstanceDelete))
 
-	s.mux.Handle("GET /api/dashboard", protect(gzipHandler(s.handleDashboardGet)))
-	s.mux.Handle("POST /api/dashboard", protect(mutate(http.HandlerFunc(s.handleDashboardSave))))
-	s.mux.Handle("POST /api/visibility", protect(mutate(http.HandlerFunc(s.handleVisibilitySave))))
+	s.mux.Handle("GET /api/dashboard", s.apiGet(s.handleDashboardGet))
+	s.mux.Handle("POST /api/dashboard", s.apiMutate(s.handleDashboardSave))
+	s.mux.Handle("POST /api/visibility", s.apiMutate(s.handleVisibilitySave))
 
-	s.mux.Handle("GET /api/share", protect(gzipHandler(s.handleShareGet)))
-	s.mux.Handle("POST /api/share", protect(mutate(http.HandlerFunc(s.handleShareSave))))
+	s.mux.Handle("GET /api/share", s.apiGet(s.handleShareGet))
+	s.mux.Handle("POST /api/share", s.apiMutate(s.handleShareSave))
 
-	s.mux.Handle("GET /api/backup", protect(http.HandlerFunc(s.handleBackup)))
-	s.mux.Handle("POST /api/restore", protect(mutate(http.HandlerFunc(s.handleRestore))))
-}
-
-func gzipHandler(fn http.HandlerFunc) http.Handler {
-	return gzipCompress(fn)
+	s.mux.Handle("GET /api/backup", s.requireAuthAPI(s.handleBackup))
+	s.mux.Handle("POST /api/restore", s.apiMutate(s.handleRestore))
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	s.renderPage(w, "index.html")
+	s.renderPage(w, "index.html", nil)
 }
 
 func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
-	s.renderPage(w, "settings.html")
+	s.renderPage(w, "settings.html", nil)
 }
 
 func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
-	s.renderPage(w, "share.html")
+	s.renderPage(w, "share.html", nil)
 }
 
-func (s *Server) renderPage(w http.ResponseWriter, name string) {
+func (s *Server) renderPage(w http.ResponseWriter, name string, data map[string]any) {
 	if s.tmpl == nil {
 		http.Error(w, "template not loaded", http.StatusInternalServerError)
 		return
 	}
+	if data == nil {
+		data = map[string]any{}
+	}
+	if _, ok := data["Token"]; !ok {
+		data["Token"] = s.cfg.AuthToken
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.tmpl.ExecuteTemplate(w, name, map[string]any{"Token": s.cfg.AuthToken}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		s.log.Error("template render failed", "template", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	}
