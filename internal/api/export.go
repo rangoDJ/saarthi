@@ -35,8 +35,15 @@ func (s *Server) handleExportMetrics(w http.ResponseWriter, r *http.Request) {
 	// server-generated hex instance ids — never taken from user input — so
 	// no further sanitizing is needed before writing them as CSV fields.
 	for _, id := range ids {
+		// Manager.Metrics returns map[string]any, but every value is
+		// actually a json.RawMessage boxed as any (see Snapshot.All) —
+		// assert back to it before unmarshaling.
+		raw, ok := metrics[id].(json.RawMessage)
+		if !ok {
+			continue
+		}
 		var fields map[string]any
-		if err := json.Unmarshal(metrics[id], &fields); err != nil {
+		if err := json.Unmarshal(raw, &fields); err != nil {
 			continue
 		}
 		keys := make([]string, 0, len(fields))
