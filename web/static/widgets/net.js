@@ -1,5 +1,5 @@
 (function () {
-  const { registerWidgetType, fmtSpeed } = window.DashboardCore;
+  const { registerWidgetType, fmtSpeed, pushHistory, sparklineSVG } = window.DashboardCore;
 
   registerWidgetType({
     type: 'net',
@@ -17,15 +17,23 @@
           <span class="pill">&darr; Down</span>
           <span class="stat-val" id="net-rx-${id}">&mdash;</span>
         </div>
+        <div class="chart-wrap" id="net-rx-spark-${id}"></div>
         <div class="stat-row">
           <span class="pill">&uarr; Up</span>
           <span class="stat-val" id="net-tx-${id}">&mdash;</span>
         </div>
+        <div class="chart-wrap" id="net-tx-spark-${id}"></div>
       </div>`,
     onMetrics: (id, s) => {
       if (!s) return;
       document.getElementById(`net-rx-${id}`).textContent = fmtSpeed(s.rx_bps);
       document.getElementById(`net-tx-${id}`).textContent = fmtSpeed(s.tx_bps);
+      const rxHistory = pushHistory(`net-rx:${id}`, s.rx_bps);
+      const txHistory = pushHistory(`net-tx:${id}`, s.tx_bps);
+      const rxSpark = document.getElementById(`net-rx-spark-${id}`);
+      const txSpark = document.getElementById(`net-tx-spark-${id}`);
+      if (rxSpark) rxSpark.innerHTML = sparklineSVG(rxHistory, { color: 'var(--teal)' });
+      if (txSpark) txSpark.innerHTML = sparklineSVG(txHistory, { color: 'var(--orange)' });
     },
   });
 })();

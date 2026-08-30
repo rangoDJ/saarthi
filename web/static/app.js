@@ -95,7 +95,127 @@
     </svg>`;
   }
 
-  window.DashboardCore = { registerWidgetType, esc, apiPost, fetchJSON, every, fmtBytes, fmtSpeed, fmtPct, sparklineSVG };
+  // ---- rolling in-memory history, for the sparklines widgets draw beside
+  // their live value. Intentionally not persisted: it's a "trend since this
+  // tab opened" view, not a historical record — resets on reload just like
+  // every other live metric here.
+  const HISTORY = {};
+  const HISTORY_MAX = 60;
+  function pushHistory(key, value) {
+    if (value == null || Number.isNaN(value)) return HISTORY[key] || [];
+    const arr = HISTORY[key] || (HISTORY[key] = []);
+    arr.push(value);
+    if (arr.length > HISTORY_MAX) arr.shift();
+    return arr;
+  }
+
+  // ---- per-widget alert thresholds ------------------------------------
+  //
+  // Lets a user flag a widget's card when its percentage metric crosses a
+  // warning/critical line, with an optional browser notification. Stored
+  // per-browser in localStorage (keyed by widget id) rather than synced to
+  // the server — this is a personal viewing preference, not dashboard
+  // state other viewers of a shared link should see.
+  const THRESH_KEY = 'saarthi-thresholds';
+  const DEFAULT_THRESHOLDS = { warn: 75, crit: 90 };
+  const activeAlerts = new Set(); // "widgetId:warn" / "widgetId:crit" currently firing
+
+  function loadThresholds() {
+    try { return JSON.parse(localStorage.getItem(THRESH_KEY) || '{}'); } catch { return {}; }
+  }
+  function getThreshold(id, defaults) {
+    const t = loadThresholds()[id];
+    return t && typeof t.warn === 'number' && typeof t.crit === 'number' ? t : (defaults || DEFAULT_THRESHOLDS);
+  }
+  function setThreshold(id, val) {
+    const all = loadThresholds();
+    all[id] = val;
+    try { localStorage.setItem(THRESH_KEY, JSON.stringify(all)); } catch { /* private browsing, etc. */ }
+  }
+
+  function notifyOnce(id, level, title, body) {
+    const key = `${id}:${level}`;
+    if (activeAlerts.has(key)) return;
+    activeAlerts.add(key);
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body });
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  // evaluateAlert applies/clears the warn/crit CSS classes on cardEl based
+  // on pct against the widget's saved thresholds, and fires a one-shot
+  // notification on each new crossing (re-armed once the value drops back
+  // below that line, so a stuck-high value doesn't notify every poll).
+  function evaluateAlert(id, pct, cardEl, label, defaults) {
+    if (!cardEl) return;
+    const t = getThreshold(id, defaults);
+    cardEl.classList.remove('alert-warn', 'alert-crit');
+    if (pct == null || Number.isNaN(pct)) {
+      activeAlerts.delete(`${id}:warn`);
+      activeAlerts.delete(`${id}:crit`);
+      return;
+    }
+    if (pct >= t.crit) {
+      cardEl.classList.add('alert-crit');
+      notifyOnce(id, 'crit', `${label}: critical`, `${label} is at ${pct.toFixed(1)}% (>= ${t.crit}%)`);
+    } else if (pct >= t.warn) {
+      cardEl.classList.add('alert-warn');
+      activeAlerts.delete(`${id}:crit`);
+      notifyOnce(id, 'warn', `${label}: warning`, `${label} is at ${pct.toFixed(1)}% (>= ${t.warn}%)`);
+    } else {
+      activeAlerts.delete(`${id}:warn`);
+      activeAlerts.delete(`${id}:crit`);
+    }
+  }
+
+  // openThresholdEditor pops a small floating form near anchorEl to edit
+  // one widget's warn/crit thresholds, saving via setThreshold on submit.
+  function openThresholdEditor(anchorEl, id, defaults) {
+    document.querySelectorAll('.threshold-popover').forEach((el) => el.remove());
+    const current = getThreshold(id, defaults);
+    const pop = document.createElement('div');
+    pop.className = 'threshold-popover';
+    pop.innerHTML = `
+      <div class="settings-field">
+        <label>Warning %</label>
+        <input type="number" min="0" max="100" id="th-warn" value="${current.warn}">
+      </div>
+      <div class="settings-field">
+        <label>Critical %</label>
+        <input type="number" min="0" max="100" id="th-crit" value="${current.crit}">
+      </div>
+      <button class="save-btn" id="th-save" type="button">Save</button>`;
+    document.body.appendChild(pop);
+
+    const rect = anchorEl.getBoundingClientRect();
+    pop.style.top = `${window.scrollY + rect.bottom + 6}px`;
+    pop.style.left = `${window.scrollX + rect.left}px`;
+
+    const onOutsideClick = (e) => {
+      if (pop.contains(e.target) || e.target === anchorEl) return;
+      cleanup();
+    };
+    function cleanup() {
+      pop.remove();
+      document.removeEventListener('click', onOutsideClick, true);
+    }
+    setTimeout(() => document.addEventListener('click', onOutsideClick, true), 0);
+
+    pop.querySelector('#th-save').addEventListener('click', () => {
+      const warn = Number(pop.querySelector('#th-warn').value);
+      const crit = Number(pop.querySelector('#th-crit').value);
+      if (!Number.isNaN(warn) && !Number.isNaN(crit)) setThreshold(id, { warn, crit });
+      cleanup();
+    });
+  }
+
+  window.DashboardCore = {
+    registerWidgetType, esc, apiPost, fetchJSON, every, fmtBytes, fmtSpeed, fmtPct, sparklineSVG,
+    pushHistory, evaluateAlert, openThresholdEditor,
+  };
 
   // ---- bootstrap -----------------------------------------------------
 

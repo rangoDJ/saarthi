@@ -6,11 +6,15 @@
   <title>Shared Dashboard</title>
   <link rel="stylesheet" href="/static/vendor/gridstack/gridstack.min.css">
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/theme.js"></script>
 </head>
 <body data-readonly="true">
   <header>
     <h1>Homelab Dashboard <span>read-only</span></h1>
-    <a class="pill" href="/">&#128100; Log in for full dashboard</a>
+    <div class="header-actions">
+      <button class="pill" id="theme-toggle" title="Toggle light/dark theme">&#9788;&#9790;</button>
+      <a class="pill" href="/">&#128100; Log in for full dashboard</a>
+    </div>
   </header>
 
   <div id="conn-banner">Connection lost — retrying…</div>

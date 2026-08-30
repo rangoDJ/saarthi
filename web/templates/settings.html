@@ -7,12 +7,22 @@
   <meta name="dashboard-token" content="{{.Token}}">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/settings.css">
+  <script src="/static/theme.js"></script>
 </head>
 <body>
   <header>
     <h1>Settings <span>saarthi</span></h1>
-    <a class="pill" href="/">&larr; Back to dashboard</a>
+    <div class="header-actions">
+      <button class="pill" id="theme-toggle" title="Toggle light/dark theme">&#9788;&#9790;</button>
+      <a class="pill" href="/">&larr; Back to dashboard</a>
+    </div>
   </header>
+
+  <div class="settings-section">
+    <h2>Authentication</h2>
+    <p class="section-hint">How you're currently signed in, and whether the forward-auth proxy (if configured) looks reachable.</p>
+    <div id="auth-status" class="plugin-row">Loading&hellip;</div>
+  </div>
 
   <div class="settings-section">
     <h2>Backup &amp; restore</h2>
@@ -22,6 +32,14 @@
       <input type="file" id="restore-file" accept="application/json" style="display:none">
       <button class="save-btn" id="restore-btn" style="margin-left:8px">Restore from file&hellip;</button>
       <span class="save-status" id="backup-status"></span>
+    </div>
+  </div>
+
+  <div class="settings-section">
+    <h2>Export metrics</h2>
+    <p class="section-hint">Download a CSV snapshot of everything currently on your dashboard — handy for a quick point-in-time report.</p>
+    <div class="plugin-row">
+      <a class="save-btn" href="/api/export/metrics.csv" download>Download CSV</a>
     </div>
   </div>
 

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/vendor/gridstack/gridstack.min.css">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/settings.css">
+  <script src="/static/theme.js"></script>
 </head>
 <body>
   <header>
@@ -15,6 +16,7 @@
     <div class="header-actions">
       <span class="pill" id="whoami">&#128100; &mdash;</span>
       <button class="pill" id="add-widget-btn">&#43; Add widget</button>
+      <button class="pill" id="theme-toggle" title="Toggle light/dark theme">&#9788;&#9790;</button>
       <a class="pill" href="/settings">&#9881; Settings</a>
       <form method="post" action="/logout" style="display:inline">
         <button class="pill" type="submit">&#8618; Log out</button>
@@ -32,6 +34,7 @@
         <span>Add a widget</span>
         <button class="card-remove" id="add-widget-close">&times;</button>
       </div>
+      <input type="text" id="add-widget-search" class="search-input" placeholder="Search widgets&hellip;">
       <div id="add-widget-body"></div>
     </div>
   </div>

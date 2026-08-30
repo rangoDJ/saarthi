@@ -308,6 +308,29 @@
     });
   }
 
+  // ---- Authentication status -------------------------------------------
+
+  async function loadAuthStatus() {
+    const container = document.getElementById('auth-status');
+    if (!container) return;
+    try {
+      const [me, health] = await Promise.all([apiCall('/api/me'), apiCall('/api/auth-health')]);
+      const sourceLabel = me.auth_source === 'header' ? 'Forward-auth proxy (SSO)' : 'Local login';
+      const rows = [
+        `<div class="plugin-row-meta">Signed in as <strong>${esc(me.display_name || me.user)}</strong> via ${esc(sourceLabel)}${me.is_admin ? ' &middot; admin' : ''}</div>`,
+      ];
+      if (me.email) rows.push(`<div class="plugin-row-meta">${esc(me.email)}</div>`);
+      if (health.configured) {
+        const dot = health.reachable ? 'active' : 'inactive';
+        const text = health.reachable ? 'Reachable' : (health.error || `HTTP ${health.status}`);
+        rows.push(`<div class="plugin-row-meta"><span class="status-dot ${dot}"></span>Forward-auth proxy: ${esc(text)}</div>`);
+      }
+      container.innerHTML = rows.join('');
+    } catch (e) {
+      container.innerHTML = `<div class="plugin-row-meta">Error: ${esc(e.message)}</div>`;
+    }
+  }
+
   // ---- Backup / restore ------------------------------------------------
 
   function initBackupRestore() {
@@ -340,6 +363,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    loadAuthStatus();
     loadShare();
     loadApiKeys();
     loadInstances();

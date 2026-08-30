@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/rangoDJ/saarthi/internal/session"
 )
@@ -33,7 +34,7 @@ func (s *Server) handleSetupSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, err := s.accounts.Create(username, password, true)
 	if err != nil {
-		http.Redirect(w, r, "/setup?error="+err.Error(), http.StatusSeeOther)
+		http.Redirect(w, r, "/setup?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	s.startSession(w, r, acc.Username)
@@ -47,7 +48,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	if _, ok := s.identify(r); ok {
+	if _, _, ok := s.identify(r); ok {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -102,7 +103,7 @@ func (s *Server) handleSignupSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, err := s.accounts.Create(username, password, false)
 	if err != nil {
-		http.Redirect(w, r, "/signup?error="+err.Error(), http.StatusSeeOther)
+		http.Redirect(w, r, "/signup?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	s.startSession(w, r, acc.Username)
@@ -116,6 +117,14 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		s.sessions.Delete(c.Value)
 	}
 	session.ClearCookie(w, s.isSecureRequest(r))
+	// Clearing the local cookie only ends a saarthi-native session — it's a
+	// no-op for an identity supplied by a forward-auth proxy, whose own
+	// session persists at the proxy. If configured, send the browser there
+	// too so "log out" actually ends the SSO session as well.
+	if s.cfg.AuthentikLogoutURL != "" {
+		http.Redirect(w, r, s.cfg.AuthentikLogoutURL, http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 

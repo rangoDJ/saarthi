@@ -92,6 +92,7 @@ func (s *Server) routes(staticDir string) {
 	s.mux.Handle("GET /{$}", s.requireAuthPage(s.handleIndex))
 	s.mux.Handle("GET /settings", s.requireAuthPage(s.handleSettingsPage))
 	s.mux.Handle("GET /api/me", s.apiGet(s.handleMe))
+	s.mux.Handle("GET /api/auth-health", s.apiGet(s.handleAuthHealth))
 	s.mux.Handle("GET /api/metrics", s.apiGet(s.handleMetrics))
 	s.mux.Handle("GET /api/plugins", s.apiGet(s.handlePlugins))
 
@@ -119,6 +120,7 @@ func (s *Server) routes(staticDir string) {
 
 	s.mux.Handle("GET /api/backup", s.requireAuthAPI(s.handleBackup))
 	s.mux.Handle("POST /api/restore", s.apiMutate(s.handleRestore))
+	s.mux.Handle("GET /api/export/metrics.csv", s.requireAuthAPI(s.handleExportMetrics))
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +162,18 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.UserFromContext(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+	meta := auth.MetaFromContext(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":         user,
+		"display_name": meta.DisplayName,
+		"email":        meta.Email,
+		"is_admin":     meta.IsAdmin,
+		// auth_source is "header" (forward-auth proxy) or "session" (local
+		// login) — surfaced so Settings can show which path is actually
+		// authenticating the current request, useful when both are
+		// technically reachable.
+		"auth_source": meta.Source,
+	})
 }
 
 // handleMetrics returns the latest snapshot values this user may see:

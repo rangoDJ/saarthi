@@ -23,6 +23,29 @@
   --pink:      #f472b6;
 }
 
+:root[data-theme="light"] {
+  --bg:        #eef1f7;
+  --bg2:       #e4e9f2;
+  --surface:   #ffffff;
+  --surface2:  #f2f4f9;
+  --border:    rgba(15,23,42,0.08);
+  --border2:   rgba(15,23,42,0.14);
+  --text:      #101623;
+  --muted:     #64748b;
+  --muted2:    #475569;
+  --accent:    #4f46e5;
+  --accent-g:  #6366f1;
+  --green:     #059669;
+  --yellow:    #d97706;
+  --red:       #e11d48;
+  --blue:      #2563eb;
+  --cyan:      #0891b2;
+  --purple:    #7c3aed;
+  --orange:    #ea580c;
+  --teal:      #0d9488;
+  --pink:      #db2777;
+}
+
 * { scrollbar-color: rgba(255,255,255,0.16) transparent; scrollbar-width: thin; }
 *::-webkit-scrollbar { width: 9px; height: 9px; }
 *::-webkit-scrollbar-track { background: transparent; }
@@ -213,6 +236,64 @@ a.pill { text-decoration: none; color: var(--muted2); }
   text-align: left;
 }
 .add-widget-item:hover { border-color: var(--accent); }
+
+.alert-cfg {
+  flex-shrink: 0;
+  width: 22px; height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.alert-cfg:hover { background: var(--surface2); color: var(--yellow); }
+
+.card.alert-warn { box-shadow: 0 0 0 1px var(--yellow) inset; }
+.card.alert-crit {
+  box-shadow: 0 0 0 1px var(--red) inset;
+  animation: alert-pulse 1.6s ease-in-out infinite;
+}
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px var(--red) inset; }
+  50%      { box-shadow: 0 0 0 3px var(--red) inset; }
+}
+
+.threshold-popover {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 12px;
+  width: 180px;
+  z-index: 200;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+}
+.threshold-popover .settings-field { margin-bottom: 8px; }
+.threshold-popover .settings-field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.threshold-popover input {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 5px 8px;
+  font: inherit;
+}
+.threshold-popover .save-btn { width: 100%; margin-top: 2px; }
+
+.search-input {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 7px 10px;
+  font: inherit;
+  margin-bottom: 12px;
+}
+.search-input:focus { outline: none; border-color: var(--accent); }
 
 .watch-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

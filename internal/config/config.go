@@ -33,7 +33,44 @@ type Config struct {
 
 	AuthToken string
 
-	AuthHeaderName string
+	// AuthHeaderNames is one or more identity-header names, checked in
+	// order — lets a deployment migrating between forward-auth proxies
+	// (Authentik, Authelia, Traefik forward-auth, ...) accept either
+	// without a redeploy. Populated by splitting DASHBOARD_AUTH_HEADER on
+	// commas; almost always exactly one entry.
+	AuthHeaderNames []string
+	TrustAuthHeader bool
+	// AuthHeaderTrustedCIDRs, if non-empty, restricts which remote
+	// addresses identify() will accept the header from at all — on top of
+	// TrustAuthHeader, not instead of it. Empty means "any remote", the
+	// original behavior.
+	AuthHeaderTrustedCIDRs []string
+	// AuthNameHeader/AuthEmailHeader are optional passthrough headers an
+	// SSO proxy may also set (e.g. Authentik's X-Authentik-Name /
+	// X-Authentik-Email), surfaced via /api/me for display only — never
+	// used for access control.
+	AuthNameHeader  string
+	AuthEmailHeader string
+	// AuthGroupsHeader/AuthAdminGroup implement a minimal admin flag: if
+	// AuthGroupsHeader is set and its comma-separated value (from the SSO
+	// proxy) contains AuthAdminGroup, the request is marked admin in
+	// auth.Meta.IsAdmin. Nothing in this build gates on it yet — it's a
+	// foundation for a future admin-only route.
+	AuthGroupsHeader string
+	AuthAdminGroup   string
+	// AuthHeaderExclusive, when true, makes identify() only ever trust the
+	// forward-auth header — the local session-cookie fallback is not
+	// consulted at all, even if a local account/session exists. Use this
+	// to enforce "SSO only" once a proxy is fully in place.
+	AuthHeaderExclusive bool
+	// AuthentikLogoutURL, if set, is where /logout sends the browser after
+	// clearing saarthi's own session — clearing only the local cookie is a
+	// no-op for a forward-auth session, which persists at the proxy.
+	AuthentikLogoutURL string
+	// AuthentikOutpostHealthURL, if set, is pinged by GET /api/auth-health
+	// to report whether the forward-auth proxy itself looks reachable —
+	// independent of whether any particular request carried its header.
+	AuthentikOutpostHealthURL string
 
 	AccountsPath string
 	AllowSignups bool
@@ -151,6 +188,36 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Default false: trusting a client-supplied identity header is only
+	// safe when a reverse proxy is guaranteed to strip/overwrite it before
+	// forwarding, which this process has no way to verify on its own. An
+	// operator running a forward-auth proxy (Authentik, Authelia, ...) must
+	// opt in explicitly rather than have it silently trusted just because
+	// DASHBOARD_AUTH_HEADER has its default value — otherwise anyone able
+	// to reach this port directly could set that header themselves and be
+	// authenticated as any user, bypassing local login entirely.
+	trustAuthHeader, err := envBool("DASHBOARD_TRUST_AUTH_HEADER", false)
+	if err != nil {
+		return nil, err
+	}
+	authHeaderExclusive, err := envBool("DASHBOARD_AUTH_HEADER_EXCLUSIVE", false)
+	if err != nil {
+		return nil, err
+	}
+
+	var authHeaderNames []string
+	for _, h := range strings.Split(env("DASHBOARD_AUTH_HEADER", "X-Authentik-Username"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			authHeaderNames = append(authHeaderNames, h)
+		}
+	}
+
+	var authHeaderTrustedCIDRs []string
+	for _, c := range strings.Split(env("DASHBOARD_AUTH_HEADER_TRUSTED_PROXIES", ""), ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			authHeaderTrustedCIDRs = append(authHeaderTrustedCIDRs, c)
+		}
+	}
 
 	allowedHosts := map[string]struct{}{}
 	var allowedNetworks []string
@@ -185,11 +252,20 @@ func Load() (*Config, error) {
 		ListenPort:      port,
 		AllowedHosts:    allowedHosts,
 		AllowedNetworks: allowedNetworks,
-		AuthToken:       env("DASHBOARD_TOKEN", ""),
-		AuthHeaderName:  env("DASHBOARD_AUTH_HEADER", "X-Authentik-Username"),
-		AccountsPath:    env("DASHBOARD_ACCOUNTS_FILE", filepath.Join(env("DASHBOARD_SETTINGS_DIR", "data"), "accounts.json")),
-		AllowSignups:    allowSignups,
-		LogLevel:        env("DASHBOARD_LOG_LEVEL", "INFO"),
+		AuthToken:                 env("DASHBOARD_TOKEN", ""),
+		AuthHeaderNames:           authHeaderNames,
+		TrustAuthHeader:           trustAuthHeader,
+		AuthHeaderTrustedCIDRs:    authHeaderTrustedCIDRs,
+		AuthNameHeader:            env("DASHBOARD_AUTH_NAME_HEADER", ""),
+		AuthEmailHeader:           env("DASHBOARD_AUTH_EMAIL_HEADER", ""),
+		AuthGroupsHeader:          env("DASHBOARD_AUTH_GROUPS_HEADER", ""),
+		AuthAdminGroup:            env("DASHBOARD_AUTH_ADMIN_GROUP", ""),
+		AuthHeaderExclusive:       authHeaderExclusive,
+		AuthentikLogoutURL:        env("DASHBOARD_AUTHENTIK_LOGOUT_URL", ""),
+		AuthentikOutpostHealthURL: env("DASHBOARD_AUTHENTIK_OUTPOST_HEALTH_URL", ""),
+		AccountsPath:              env("DASHBOARD_ACCOUNTS_FILE", filepath.Join(env("DASHBOARD_SETTINGS_DIR", "data"), "accounts.json")),
+		AllowSignups:              allowSignups,
+		LogLevel:                  env("DASHBOARD_LOG_LEVEL", "INFO"),
 	}
 	return cfg, nil
 }

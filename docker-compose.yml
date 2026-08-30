@@ -12,7 +12,12 @@ services:
       DASHBOARD_TOKEN: "changeme"
       DASHBOARD_ALLOWED_HOSTS: "dashboard.example.com"
       # Identity header injected by your auth proxy (Authentik forward-auth,
-      # Traefik, etc.) — this app trusts it as-is and has no login of its own.
+      # Traefik, etc.). Only set DASHBOARD_TRUST_AUTH_HEADER=true if that
+      # proxy is the sole way to reach this container and it always
+      # strips/overwrites this header itself — otherwise anyone who can
+      # reach the published port directly could set it themselves and log
+      # in as any user.
+      DASHBOARD_TRUST_AUTH_HEADER: "true"
       DASHBOARD_AUTH_HEADER: "X-Authentik-Username"
       DASHBOARD_SETTINGS_DIR: "/app/data"
     volumes:

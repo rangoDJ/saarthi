@@ -5,13 +5,36 @@
   const body = document.getElementById('add-widget-body');
   const openBtn = document.getElementById('add-widget-btn');
   const closeBtn = document.getElementById('add-widget-close');
+  const searchInput = document.getElementById('add-widget-search');
 
-  function open() { modal.classList.remove('hidden'); render(); }
+  function open() { modal.classList.remove('hidden'); if (searchInput) searchInput.value = ''; render(); }
   function close() { modal.classList.add('hidden'); }
 
   openBtn?.addEventListener('click', open);
   closeBtn?.addEventListener('click', close);
   modal?.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+  // Filters the already-rendered list client-side by name substring — once
+  // there are enough plugin types installed, scrolling a flat list gets
+  // tedious. Hides a section's label too when every item in it is filtered
+  // out, so an empty "Active widgets..." header doesn't linger.
+  function applySearchFilter() {
+    const q = (searchInput?.value || '').toLowerCase().trim();
+    body.querySelectorAll('.add-widget-list').forEach((list) => {
+      let anyVisible = false;
+      list.querySelectorAll('.add-widget-item').forEach((item) => {
+        const match = !q || item.textContent.toLowerCase().includes(q);
+        item.style.display = match ? '' : 'none';
+        if (match) anyVisible = true;
+      });
+      list.style.display = anyVisible ? '' : 'none';
+      const label = list.previousElementSibling;
+      if (label && label.classList.contains('section-label')) {
+        label.style.display = anyVisible ? '' : 'none';
+      }
+    });
+  }
+  searchInput?.addEventListener('input', applySearchFilter);
 
   function fieldInput(pluginType, field, credentials) {
     if (field.type === 'secret') {
