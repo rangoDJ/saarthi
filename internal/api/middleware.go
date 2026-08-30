@@ -2,6 +2,7 @@ package api
 
 import (
 	"compress/gzip"
+	"crypto/subtle"
 	"io"
 	"log/slog"
 	"net"
@@ -88,7 +89,7 @@ func mutationGuard(cfg *config.Config) func(http.Handler) http.Handler {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			if cfg.AuthToken != "" && r.Header.Get("X-Dashboard-Token") != cfg.AuthToken {
+			if cfg.AuthToken != "" && !constantTimeEqual(r.Header.Get("X-Dashboard-Token"), cfg.AuthToken) {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -134,6 +135,12 @@ func gzipCompress(next http.Handler) http.Handler {
 		defer gz.Close()
 		next.ServeHTTP(gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
 	})
+}
+
+// constantTimeEqual compares a bearer-token-style secret without leaking
+// how many leading characters matched via response timing.
+func constantTimeEqual(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
 func chain(h http.Handler, mws ...func(http.Handler) http.Handler) http.Handler {

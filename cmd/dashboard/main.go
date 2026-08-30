@@ -73,7 +73,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading accounts store: %w", err)
 	}
-	sessions := session.New()
+	sessions := session.New(ctx)
 
 	sched := scheduler.New(log)
 	mgr := manager.New(ctx, log, cfg.Plugin, store, sched)

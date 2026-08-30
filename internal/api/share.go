@@ -15,7 +15,12 @@ func (s *Server) handleShareGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	_, public, _ := s.mgr.UserByShareToken(token)
+	// Read SharePublic directly off the user's own data rather than via
+	// UserByShareToken(token): that lookup re-scans every user file on disk
+	// by token and, since it discarded its "found" bool here, could
+	// silently report public=false if the just-written token wasn't found
+	// (e.g. a slow/contended filesystem) instead of surfacing the problem.
+	public := s.mgr.ExportUser(user).SharePublic
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":  token,
 		"public": public,

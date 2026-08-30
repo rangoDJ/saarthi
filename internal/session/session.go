@@ -5,6 +5,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
@@ -15,6 +16,13 @@ import (
 const (
 	CookieName = "saarthi_session"
 	ttl        = 30 * 24 * time.Hour
+
+	// janitorInterval controls how often expired sessions are swept out of
+	// memory. Lookup already refuses an expired token, but leaves the dead
+	// entry in the map — without this sweep, a long-running deployment
+	// whose users close their browser instead of logging out accumulates
+	// one dead map entry per login forever.
+	janitorInterval = time.Hour
 )
 
 type entry struct {
@@ -27,7 +35,37 @@ type Store struct {
 	sessions map[string]entry
 }
 
-func New() *Store { return &Store{sessions: map[string]entry{}} }
+// New creates a session store and starts its background janitor, which
+// stops when ctx is cancelled (the process's shutdown context).
+func New(ctx context.Context) *Store {
+	s := &Store{sessions: map[string]entry{}}
+	go s.janitor(ctx)
+	return s
+}
+
+func (s *Store) janitor(ctx context.Context) {
+	t := time.NewTicker(janitorInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.sweep()
+		}
+	}
+}
+
+func (s *Store) sweep() {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for token, e := range s.sessions {
+		if now.After(e.expires) {
+			delete(s.sessions, token)
+		}
+	}
+}
 
 func randomToken() (string, error) {
 	b := make([]byte, 32)

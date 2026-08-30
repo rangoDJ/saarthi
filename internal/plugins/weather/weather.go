@@ -152,12 +152,15 @@ func (w *Widget) ApplySettings(values map[string]string) error {
 }
 
 func (w *Widget) Detect(ctx context.Context, cfg plugin.Config) (bool, string) {
+	// No "not configured" zero-coordinate check here: latitude/longitude are
+	// Required settings fields, so plugin.RequiresConfiguration already
+	// gates an unset location before Detect is ever called (see
+	// manager.resolveInstanceNow/TestInstance) — checking lat==0 && lon==0
+	// here as well previously misreported a genuinely configured location
+	// at 0°N/0°E ("Null Island") as unconfigured.
 	w.mu.RLock()
 	lat, lon, client := w.lat, w.lon, w.client
 	w.mu.RUnlock()
-	if lat == 0 && lon == 0 {
-		return false, "not configured"
-	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, buildURL(lat, lon, w.tempUnit()), nil)
 	if err != nil {
 		return false, err.Error()

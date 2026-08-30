@@ -97,6 +97,31 @@ func (u UserData) normalized() UserData {
 	return u
 }
 
+// clone returns a copy of u whose top-level maps/slice are independent of
+// u's — used when handing a UserData out of the store's cache, since the
+// cache entry stays live and mutable (SetInstance et al. write into it
+// under s.mu) while callers like Manager.ListInstances/Metrics range over
+// their copy with no lock held. Without this, a concurrent read and write
+// of the exact same map is a fatal "concurrent map read and map write"
+// crash, not just a data race.
+func (u UserData) clone() UserData {
+	out := u
+	out.Instances = make(map[string]Instance, len(u.Instances))
+	for k, v := range u.Instances {
+		out.Instances[k] = v
+	}
+	out.Credentials = make(map[string]Credential, len(u.Credentials))
+	for k, v := range u.Credentials {
+		out.Credentials[k] = v
+	}
+	out.PublicRefs = make(map[string]bool, len(u.PublicRefs))
+	for k, v := range u.PublicRefs {
+		out.PublicRefs[k] = v
+	}
+	out.Layout = append([]LayoutItem(nil), u.Layout...)
+	return out
+}
+
 // Store is a thread-safe, disk-backed settings table rooted at a data
 // directory: <dir>/global.json and <dir>/users/<username>.json.
 type Store struct {
@@ -230,11 +255,12 @@ func (s *Store) loadUserLocked(username string) UserData {
 }
 
 // User returns a user's data, loading it from disk on first access this
-// run and caching it afterward.
+// run and caching it afterward. The returned value is an independent copy
+// (see clone) — callers are free to range over it without holding s.mu.
 func (s *Store) User(username string) UserData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.loadUserLocked(username)
+	return s.loadUserLocked(username).clone()
 }
 
 func (s *Store) saveUserLocked(username string, u UserData) error {

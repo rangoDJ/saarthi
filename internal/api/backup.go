@@ -3,10 +3,18 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 
 	"github.com/rangoDJ/saarthi/internal/auth"
 	"github.com/rangoDJ/saarthi/internal/settings"
 )
+
+// filenameSafe strips anything that could break out of the quoted
+// Content-Disposition filename below. localauth.Store.Create already
+// restricts locally-created usernames to a safe charset, but a
+// forward-auth-supplied identity (see authflow.identify) is never
+// validated that way, so this is the last line of defense.
+var filenameSafe = regexp.MustCompile(`[^a-zA-Z0-9_.@-]`)
 
 // handleBackup exports the requesting user's full saved data — their
 // plugin instances, API key vault, dashboard layout, and share settings —
@@ -17,7 +25,8 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.UserFromContext(r.Context())
 	data := s.mgr.ExportUser(user)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="saarthi-backup-`+user+`.json"`)
+	safeUser := filenameSafe.ReplaceAllString(user, "_")
+	w.Header().Set("Content-Disposition", `attachment; filename="saarthi-backup-`+safeUser+`.json"`)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(data)
